@@ -4,12 +4,16 @@ import { mealForHour } from '../logic/nutrition';
 import { SnapButton } from './SnapButton';
 import { t, tr } from '../lib/i18n';
 
+/** Solid fork and knife; the other menu icons are lines. */
+const DIARY =
+  'M4 3v6.5a4 4 0 003 3.87V21h2v-7.63A4 4 0 0012 9.5V3h-1.5v6H8.75V3h-1.5v6H5.5V3zM19.5 3c-3.2.8-5 4-5 8v3h3v7h2z';
+
 const NAV = tr([
   { to: '/today', label: 'Today', icon: 'M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z' },
   {
     to: '/diary',
     label: 'Diary',
-    icon: 'M7 3v8a3 3 0 006 0V3M10 3v18M17 3c-1.5 2-2 4-2 7h4c0-3-.5-5-2-7zm0 7v11',
+    icon: DIARY,
   },
   { to: '/progress', label: 'Progress', icon: 'M4 19h16M6 15l4-4 3 3 5-6' },
   { to: '/me', label: 'Me', icon: 'M12 12a4 4 0 100-8 4 4 0 000 8zm-7 9a7 7 0 0114 0' },
@@ -37,9 +41,9 @@ function Icon({ d }: { d: string }) {
     <svg
       viewBox="0 0 24 24"
       className="size-[26px]"
-      fill="none"
+      fill={d === DIARY ? 'currentColor' : 'none'}
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth={d === DIARY ? 0.7 : 1.7}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
