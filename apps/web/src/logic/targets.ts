@@ -1,4 +1,5 @@
 import {
+  addDays,
   computeMacros,
   computePlan,
   evaluateAdaptive,
@@ -127,4 +128,36 @@ export function startWeightKg(state: AppState): number | null {
   if (initial) return initial.weightKg;
   const w = [...state.weights].sort((a, b) => a.measuredAt.localeCompare(b.measuredAt))[0];
   return w ? w.weightKg : null;
+}
+
+type AdaptiveOk = Extract<AdaptiveResult, { ok: true }>;
+
+export type TargetAdvice =
+  /** The user's own logs suggest another target. */
+  | { kind: 'suggest'; result: AdaptiveOk }
+  /** The user's own logs confirm the current target. */
+  | { kind: 'fits'; result: AdaptiveOk }
+  /** Not enough logs yet, but the weight has moved, so the formula should be run again. */
+  | { kind: 'recompute' };
+
+/**
+ * The single piece of advice about the daily target, so two pages never suggest different
+ * numbers. Real logs win over the formula, and keeping the target settles it for two weeks.
+ */
+export function targetAdvice(state: AppState, today: string): TargetAdvice | null {
+  const target = targetOn(state.targets, today);
+  if (!target) return null;
+  const since = addDays(today, -14);
+  if (state.adaptiveKeptOn.some((d) => d > since)) return null;
+  const adjusted = state.targets.some((t) => t.reason === 'adaptive' && t.effectiveFrom > since);
+  // With numbers hidden the suggestion has nowhere to be shown.
+  if (!adjusted && !state.profile?.hideNumbers) {
+    const result = adaptiveFor(state, today);
+    if (result?.ok)
+      return {
+        kind: result.proposedTargetKcal === target.caloriesKcal ? 'fits' : 'suggest',
+        result,
+      };
+  }
+  return needsRecompute(state, today) ? { kind: 'recompute' } : null;
 }

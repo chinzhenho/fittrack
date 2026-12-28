@@ -1,9 +1,10 @@
+import { addDays } from '@fittrack/engine';
 import { describe, expect, it } from 'vitest';
 import { editMeal, logFood, setWeightOn } from '../data/actions';
 import { BUILT_IN_FOODS, SEED_FOODS } from '../data/foods';
 import { emptyState, type AppState, type Profile } from '../data/types';
 import { nutrientsFor, sumNutrients, validateCustomFood } from './nutrition';
-import { needsRecompute, startWeightKg, targetOn } from './targets';
+import { needsRecompute, startWeightKg, targetAdvice, targetOn } from './targets';
 
 const rice = SEED_FOODS.find((f) => f.id === 'usda-168878')!;
 const chicken = SEED_FOODS.find((f) => f.id === 'usda-171477')!;
@@ -203,5 +204,35 @@ describe('targets', () => {
       s = setWeightOn(s, { id: `w${i}`, date: d, measuredAt: `${d}T01:00:00Z`, weightKg: 72 });
     }
     expect(needsRecompute(s, '2026-10-30')).toBe(true);
+  });
+
+  it('gives one piece of advice: real logs win over the formula, and keeping settles it', () => {
+    const today = '2026-11-20';
+    let s: AppState = { ...base, targets: [t('a', '2026-10-01', '1')] };
+    for (let i = 0; i <= 50; i++) {
+      const d = addDays('2026-10-01', i);
+      s = setWeightOn(s, {
+        id: `w${i}`,
+        date: d,
+        measuredAt: `${d}T01:00:00Z`,
+        weightKg: 75 - i * 0.08,
+      });
+    }
+    // Weight only: the formula should be run again.
+    expect(targetAdvice(s, today)?.kind).toBe('recompute');
+    for (let i = 0; i <= 50; i++) {
+      for (const meal of ['breakfast', 'lunch', 'dinner'] as const) {
+        const date = addDays('2026-10-01', i);
+        s = logFood(s, { id: `${i}${meal}`, date, meal, food: rice, grams: 400, now: date });
+      }
+    }
+    // Enough food logs too: the suggestion from the logs replaces it.
+    expect(needsRecompute(s, today)).toBe(true);
+    expect(targetAdvice(s, today)?.kind).toBe('suggest');
+    // Kept the target: nothing more to say for two weeks.
+    expect(targetAdvice({ ...s, adaptiveKeptOn: [today] }, today)).toBeNull();
+    // Numbers hidden: the suggestion card is not on Progress, so only the plain notice.
+    const hidden = { ...s, profile: { ...profile, hideNumbers: true } };
+    expect(targetAdvice(hidden, today)?.kind).toBe('recompute');
   });
 });

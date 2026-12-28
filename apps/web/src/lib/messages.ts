@@ -6,7 +6,6 @@ import type {
   PlanWarning,
   RejectReason,
 } from '@fittrack/engine';
-import type { DietTag } from '../data/types';
 import { t, tr } from './i18n';
 
 // Plan copy in English; tr()/t() show it in Simplified Chinese when chosen (lib/i18n).
@@ -31,13 +30,6 @@ export const ACTIVITY_LABELS: Record<ActivityLevel, { name: string; hint: string
   moderate: { name: 'Moderate', hint: 'Exercise 3–5 days a week, or a job with lots of walking' },
   very: { name: 'Very active', hint: 'Exercise 6–7 days a week, or physical work' },
   extra: { name: 'Extra active', hint: 'Physical work plus daily training' },
-});
-
-export const DIET_LABELS: Record<DietTag, string> = tr({
-  halal: 'Halal',
-  vegetarian: 'Vegetarian',
-  no_beef: 'No beef',
-  no_pork: 'No pork',
 });
 
 export function clampMessage(clamp: PlanClamp, floorKcal: number): string {

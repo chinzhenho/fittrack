@@ -46,6 +46,7 @@ export interface Profile {
   ratePctPerWeek: number;
   targetWeightKg?: number;
   goalStartDate: string;
+  /** No longer asked: nothing used it. Kept so older saved profiles still load. */
   dietTags: DietTag[];
   screening: {
     pregnantOrLactating: boolean;

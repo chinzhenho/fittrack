@@ -51,6 +51,24 @@
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    color-scheme: light;
+  }
+  /* Browser-drawn parts (dropdown lists, date pickers, scrollbars) follow dark mode too. */
+  html.dark {
+    color-scheme: dark;
+  }
+  @media print {
+    html,
+    html.dark {
+      color-scheme: light;
+    }
+    html body {
+      background: #fff;
+    }
+  }
+  html.dark option {
+    background-color: #242b26;
+    color: #f1f3ef;
   }
   body {
     @apply bg-mist text-navy antialiased dark:bg-slate-900 dark:text-[#f4f1e9];

@@ -23,7 +23,7 @@ function NavItem({ n }: { n: (typeof NAV)[number] }) {
     <NavLink
       to={n.to}
       className={({ isActive }) =>
-        `flex min-h-[3.25rem] flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium ${isActive ? 'text-emerald-strong dark:text-emerald' : 'text-slate-500 dark:text-slate-400'}`
+        `flex min-h-[3.25rem] flex-col items-center justify-center gap-0.5 text-[0.75rem] font-medium ${isActive ? 'text-emerald-strong dark:text-emerald' : 'text-slate-500 dark:text-slate-400'}`
       }
     >
       <Icon d={n.icon} />
@@ -120,7 +120,7 @@ export function AppShell() {
             >
               <Icon d={CAMERA} />
             </SnapButton>
-            <span className="mt-0.5 text-[0.6875rem] font-medium text-emerald-strong dark:text-emerald">
+            <span className="mt-0.5 text-[0.75rem] font-medium text-emerald-strong dark:text-emerald">
               {t('Log food')}
             </span>
           </li>

@@ -467,7 +467,11 @@ export function InputRow({
             aria-describedby={error ? `${id}-err` : undefined}
             className={`w-full min-w-0 bg-transparent text-right text-[1.0625rem] text-slate-600 placeholder:text-slate-400 focus:text-navy focus:outline-none dark:text-slate-300 dark:focus:text-white ${error ? 'text-[#ff3b30]' : ''} ${input.className ?? ''}`}
           />
-          {unit && <span className="shrink-0 text-[1.0625rem] text-slate-500">{unit}</span>}
+          {unit && (
+            <span className="shrink-0 text-[1.0625rem] text-slate-500 dark:text-slate-400">
+              {unit}
+            </span>
+          )}
         </span>
       </div>
       {error && (
@@ -544,7 +548,7 @@ export function LinkRowContent({ label, value }: { label: ReactNode; value?: Rea
       <span className={rowLabelClass}>{label}</span>
       <span className={`flex items-center gap-1.5 ${rowValueClass}`}>
         {value}
-        <span aria-hidden="true" className="text-slate-300 dark:text-slate-500">
+        <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">
           ›
         </span>
       </span>
@@ -581,6 +585,8 @@ export function ChoiceCards<T extends string>({
 }) {
   const name = useId();
   const cols = { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' }[columns];
+  // Four in a row leave no room for a tick; the green card alone shows the choice.
+  const narrow = columns === 4;
   return (
     <fieldset>
       <legend className="text-[1.0625rem] font-semibold">{label}</legend>
@@ -589,7 +595,7 @@ export function ChoiceCards<T extends string>({
         {options.map((o) => (
           <label
             key={o.value}
-            className={`relative flex min-h-14 cursor-pointer rounded-[16px] bg-white p-3 ring-1 ring-slate-200 transition has-checked:bg-emerald-50 has-checked:ring-2 has-checked:ring-emerald-strong has-focus-visible:outline-2 has-focus-visible:outline-emerald dark:bg-slate-800 dark:ring-slate-600 dark:has-checked:bg-emerald/15 dark:has-checked:ring-emerald ${columns === 1 ? 'items-center gap-3' : 'flex-col justify-center gap-0.5'}`}
+            className={`relative flex min-h-14 cursor-pointer rounded-[16px] bg-white p-3 ring-1 ring-slate-200 transition has-checked:bg-emerald-50 has-checked:ring-2 has-checked:ring-emerald-strong has-focus-visible:outline-2 has-focus-visible:outline-emerald dark:bg-slate-800 dark:ring-slate-600 dark:has-checked:bg-emerald/15 dark:has-checked:ring-emerald ${columns === 1 ? 'items-center gap-3' : 'flex-col justify-center gap-0.5'} ${narrow ? 'items-center px-1 text-center' : ''}`}
           >
             <input
               type="radio"
@@ -599,7 +605,7 @@ export function ChoiceCards<T extends string>({
               onChange={() => onChange(o.value)}
               className="peer sr-only"
             />
-            <span className="min-w-0 pr-5">
+            <span className={`min-w-0 ${narrow ? '' : 'pr-5'}`}>
               <span className="block text-[0.9375rem] leading-snug font-semibold">{o.label}</span>
               {o.sub && (
                 <span className="block text-xs leading-snug text-slate-500 dark:text-slate-400">
@@ -607,12 +613,14 @@ export function ChoiceCards<T extends string>({
                 </span>
               )}
             </span>
-            <span
-              aria-hidden="true"
-              className="absolute top-2.5 right-2.5 hidden size-5 items-center justify-center rounded-full bg-emerald-strong text-xs font-bold text-white peer-checked:flex dark:bg-emerald dark:text-black"
-            >
-              ✓
-            </span>
+            {!narrow && (
+              <span
+                aria-hidden="true"
+                className="absolute top-2.5 right-2.5 hidden size-5 items-center justify-center rounded-full bg-emerald-strong text-xs font-bold text-white peer-checked:flex dark:bg-emerald dark:text-black"
+              >
+                ✓
+              </span>
+            )}
           </label>
         ))}
       </div>
@@ -731,7 +739,7 @@ export function Stepper({
             aria-invalid={error ? true : undefined}
             className="w-24 bg-transparent text-center text-[1.75rem] font-bold placeholder:text-base placeholder:font-normal placeholder:text-slate-400 focus:outline-none"
           />
-          <span className="text-base font-semibold text-slate-500">{unit}</span>
+          <span className="text-base font-semibold text-slate-500 dark:text-slate-400">{unit}</span>
         </span>
         <button
           type="button"

@@ -131,7 +131,6 @@ export const ZH: Record<string, string> = {
   'Target weight must be above your current weight.': '目标体重必须高于你现在的体重。',
   'Change goal': '更改目标',
   'None of these': '以上都没有',
-  'No restrictions': '没有限制',
   Skip: '跳过',
 
   // Today
@@ -165,8 +164,8 @@ export const ZH: Record<string, string> = {
   '{n} items logged': '已记录 {n} 项',
   "Today's meals": '今天的餐点',
   'View all →': '查看全部 →',
-  'Nothing logged yet today. Snap or search your first meal.':
-    '今天还没有记录。拍照或搜索你的第一餐吧。',
+  'Nothing logged yet today. Take a photo or add your first meal.':
+    '今天还没有记录。拍照或手动添加你的第一餐吧。',
   Nutrition: '营养',
   'History →': '历史 →',
   BMI: 'BMI',
@@ -185,7 +184,7 @@ export const ZH: Record<string, string> = {
   "Today's weight (kg)": '今天的体重（kg）',
   'BMI (height {h} cm)': 'BMI（身高 {h} cm）',
   'Save weight': '保存体重',
-  'Change your height in Me → Profile': '可以在「我的 → 个人资料」更改身高',
+  'Change your height in Me → Body details': '可以在「我的 → 身体资料」更改身高',
 
   // Camera
   'Snap your food': '拍下你的食物',
@@ -250,6 +249,8 @@ export const ZH: Record<string, string> = {
   '{n} of {total} days': '{total} 天中的 {n} 天',
   '{v1} kcal': '{v1} kcal',
   'not logged': '未记录',
+  logged: '已记录',
+  none: '无',
   'Average calories a day': '每天平均卡路里',
   'Average protein a day': '每天平均蛋白质',
   'Weigh in twice in a week to see it': '一周称重两次就能看到',
@@ -263,6 +264,7 @@ export const ZH: Record<string, string> = {
   '{v1} earned': '已获得 {v1}',
   'Not earned yet': '还没获得',
   Achievements: '成就',
+  '{v1} medal earned': '已获得 {v1} 枚奖章',
   '{v1} medals earned': '已获得 {v1} 枚奖章',
   "Your first medal: {title}, {goal} {unit}. You're at {value}.":
     '你的第一枚奖章：{title}，{goal} {unit}。目前是 {value}。',
@@ -451,10 +453,6 @@ export const ZH: Record<string, string> = {
   'Exercise 6–7 days a week, or physical work': '每周运动 6–7 天，或体力工作',
   'Extra active': '非常活跃',
   'Physical work plus daily training': '体力工作，加上每天训练',
-  Halal: '清真',
-  Vegetarian: '素食',
-  'No beef': '不吃牛肉',
-  'No pork': '不吃猪肉',
   'The calorie deficit is capped at 25% of your estimated TDEE.':
     '热量缺口最多为你估算 TDEE 的 25%。',
   'Raised to the safety floor of {floor} kcal (never below your estimated BMR, or 1,200 / 1,500 kcal). Progress will be slower than the pace you chose.':
@@ -584,7 +582,6 @@ export const ZH: Record<string, string> = {
     '只用来确保我们的建议对你安全。有的请打勾。',
   'Eating disorder': '饮食失调',
   'diagnosed or in treatment': '已诊断或正在治疗',
-  Diet: '饮食习惯',
   'Manage your health plan and app settings.': '管理你的健康计划和应用设置。',
   'Edit profile': '编辑个人资料',
   'No nickname yet': '还没有昵称',
@@ -653,8 +650,8 @@ export const ZH: Record<string, string> = {
   'Your daily target never goes below your BMR, or below 1,200 (female) / 1,500 (male, neutral) kcal.':
     '你的每日目标绝不会低于你的 BMR，也不会低于 1,200（女性）/ 1,500（男性、中性）kcal。',
   'Adjustments made in this calculation': '这次计算做了的调整',
-  'The formula is only a starting point; everyone burns a little differently. Once you have enough logs, Progress → Target suggestion fine-tunes it from your real data.':
-    '公式只是起点；每个人的消耗都有点不同。记录够多后，「进度 → 目标建议」会根据你的真实数据微调。',
+  'The formula is only a starting point; everyone burns a little differently. Once you have enough logs, Progress → Calorie target check fine-tunes it from your real data.':
+    '公式只是起点；每个人的消耗都有点不同。记录够多后，「进度 → 卡路里目标检查」会根据你的真实数据微调。',
   'Full method ›': '完整方法 ›',
   'Recalculate with your latest weight': '用最新体重重新计算',
   'Log a weigh-in first to recalculate.': '请先记录体重，才能重新计算。',
@@ -1050,7 +1047,6 @@ export const ZH: Record<string, string> = {
   'Do any of these apply?': '以下有符合你的吗？',
   'How fast do you want to go?': '你想要多快的速度？',
   'Do you have a target weight?': '你有目标体重吗？',
-  'Any diet restrictions?': '有饮食限制吗？',
   'Your plan': '你的计划',
   'The Mifflin–St Jeor formula has male and female versions; neutral is the average':
     'Mifflin–St Jeor 公式有男性和女性两种；中性是两者的平均值',
@@ -1061,7 +1057,6 @@ export const ZH: Record<string, string> = {
     '慢一点比较容易坚持，也有助于保住肌肉',
   "Optional. Only used to show progress; it doesn't change your daily calories":
     '选填。只用来显示进度，不会改变你每日的卡路里',
-  'Choose any, or skip': '可以多选，或跳过',
   'Auto (match phone)': '自动（跟随手机）',
   'Hiding calories and weight helps if the numbers stress you out, or someone can see your screen. You still log as usual; the app shows your habits instead.':
     '如果数字让你有压力，或别人看得到你的屏幕，可以隐藏卡路里和体重。你照样记录，应用会改为显示你的习惯。',
@@ -1116,4 +1111,7 @@ export const ZH: Record<string, string> = {
     '今天全站的 AI 拍照次数已经用完了，明天会恢复。现在可以先手动添加食物。',
   'AI snaps are free but need an account (up to 50 a day).':
     'AI 拍照识别免费，但需要账号（每天最多 50 次）。',
+  'We worked it out from your food and weight logs.': '这是根据你的饮食和体重记录算出来的。',
+  'Your logs already give a better suggestion than the formula.':
+    '你的记录已经能给出比公式更准的建议。',
 };

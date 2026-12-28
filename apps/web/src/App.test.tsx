@@ -91,7 +91,6 @@ describe('app flow', () => {
     tap('None of these');
     tap(/0.5% of body weight a week/);
     tap('Skip'); // target weight
-    tap('No restrictions');
     expect(screen.getAllByText(/1,920/).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'Get started' }));
 
@@ -146,7 +145,6 @@ describe('app flow', () => {
     tap('None of these');
     tap(/0.5% of body weight a week/);
     tap('Skip');
-    tap('No restrictions');
     expect(screen.getByText('Fat loss is not recommended right now')).toBeTruthy();
     expect(
       (screen.getByRole('button', { name: 'Get started' }) as HTMLButtonElement).disabled,

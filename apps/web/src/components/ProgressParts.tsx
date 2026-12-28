@@ -167,6 +167,7 @@ export function Achievements({ s, today, hide }: { s: AppState; today: string; h
   const mc = monthlyChallenge(s, month, today);
   const records = personalRecords(s, today).filter((r) => !(hide && r.id === 'weight'));
   const feed = achievementFeed(s, today).filter((i) => !(hide && i.text.startsWith('Weight')));
+  const medals = earned.length + monthTrophies.length;
   const closest = families
     .map((f) => ({ f, next: nextTier(f) }))
     .filter((x) => x.next !== null)
@@ -176,10 +177,10 @@ export function Achievements({ s, today, hide }: { s: AppState; today: string; h
     <Section
       id="achievements"
       title={t('Achievements')}
-      sub={t('{v1} medals earned', { v1: earned.length + monthTrophies.length })}
+      sub={t(medals === 1 ? '{v1} medal earned' : '{v1} medals earned', { v1: medals })}
     >
       {/* Trophy case */}
-      {earned.length + monthTrophies.length === 0 ? (
+      {medals === 0 ? (
         <div className="flex items-center gap-3 rounded-[18px] bg-slate-50 p-4 dark:bg-slate-700/60">
           <Medal icon={closest?.f.icon ?? 'star'} tier={null} />
           <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -202,7 +203,7 @@ export function Achievements({ s, today, hide }: { s: AppState; today: string; h
             <li key={f.id} className="flex w-20 shrink-0 flex-col items-center text-center">
               <Medal icon={f.icon} tier={top!.tier} />
               <p className="mt-1.5 text-xs leading-tight font-semibold">{f.title}</p>
-              <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
+              <p className="text-[0.75rem] text-slate-500 dark:text-slate-400">
                 {TIER_LABELS[top!.tier]} · {top!.goal}
               </p>
             </li>
@@ -211,9 +212,7 @@ export function Achievements({ s, today, hide }: { s: AppState; today: string; h
             <li key={m.month} className="flex w-20 shrink-0 flex-col items-center text-center">
               <Medal icon="calendar" tier="gold" />
               <p className="mt-1.5 text-xs leading-tight font-semibold">{monthOnly(m.month)}</p>
-              <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
-                {t('Challenge')}
-              </p>
+              <p className="text-[0.75rem] text-slate-500 dark:text-slate-400">{t('Challenge')}</p>
             </li>
           ))}
         </ul>
@@ -226,7 +225,7 @@ export function Achievements({ s, today, hide }: { s: AppState; today: string; h
             aria-hidden="true"
             className="flex size-12 shrink-0 flex-col items-center justify-center rounded-[12px] bg-white text-emerald-strong"
           >
-            <span className="text-[0.625rem] leading-none font-bold uppercase">
+            <span className="text-[0.75rem] leading-none font-bold uppercase">
               {getLang() === 'zh' ? monthOnly(month) : monthOnly(month).slice(0, 3)}
             </span>
             <span className="text-lg leading-none font-bold">20</span>
@@ -315,7 +314,7 @@ export function Achievements({ s, today, hide }: { s: AppState; today: string; h
               </span>
               <span className="flex shrink-0 items-center gap-1.5 text-sm font-bold">
                 {r.isNew && (
-                  <span className="rounded-full bg-[#ff9500] px-1.5 py-0.5 text-[0.625rem] font-bold text-white">
+                  <span className="rounded-full bg-[#fdebd3] px-1.5 py-0.5 text-xs font-bold text-[#7a4300] dark:bg-[#ff9f0a]/20 dark:text-[#ffd08a]">
                     {t('NEW')}
                   </span>
                 )}

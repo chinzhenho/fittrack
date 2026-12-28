@@ -112,7 +112,7 @@ export function ThisWeek({ s, today, hide }: { s: AppState; today: string; hide:
               className="pointer-events-none absolute inset-x-0 border-t border-dashed border-slate-400"
               style={{ bottom: `${(targetLine / maxKcal) * 100}%` }}
             >
-              <span className="absolute -top-4 right-0 text-[0.625rem] text-slate-500">
+              <span className="absolute -top-4 right-0 text-[0.75rem] text-slate-500 dark:text-slate-400">
                 {t('target')} {fmtInt(targetLine)}
               </span>
             </div>
@@ -137,7 +137,7 @@ export function ThisWeek({ s, today, hide }: { s: AppState; today: string; hide:
           {days.map((d, i) => (
             <span
               key={d.date}
-              className={`flex-1 text-center text-[0.6875rem] ${d.date === today ? 'font-bold text-emerald-strong dark:text-emerald' : 'text-slate-500 dark:text-slate-400'}`}
+              className={`flex-1 text-center text-[0.75rem] ${d.date === today ? 'font-bold text-emerald-strong dark:text-emerald' : 'text-slate-500 dark:text-slate-400'}`}
             >
               {(getLang() === 'zh' ? DAY_LETTERS_ZH : DAY_LETTERS)[i]}
             </span>
@@ -151,14 +151,14 @@ export function ThisWeek({ s, today, hide }: { s: AppState; today: string; hide:
                 {shortDate(d.date)}:{' '}
                 {d.logged
                   ? hide
-                    ? 'logged'
+                    ? t('logged')
                     : t('{v1} kcal', { v1: fmtInt(d.kcal) })
                   : t('not logged')}
               </li>
             ))}
         </ul>
         {!hide && (
-          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[0.6875rem] text-slate-500 dark:text-slate-400">
+          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[0.75rem] text-slate-500 dark:text-slate-400">
             <span className="flex items-center gap-1">
               <span className="size-2.5 rounded-sm bg-emerald-500" /> {t('On track')}
             </span>
@@ -221,7 +221,7 @@ export function ThisWeek({ s, today, hide }: { s: AppState; today: string; hide:
         </ul>
       )}
       {!hide && w.loggedDays > 0 && (
-        <p className="mt-2 text-[0.6875rem] text-slate-500 dark:text-slate-400">
+        <p className="mt-2 text-[0.75rem] text-slate-500 dark:text-slate-400">
           {t("Averages only count days you logged food; days you skipped don't count as 0.")}
         </p>
       )}

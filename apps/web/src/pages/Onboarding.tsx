@@ -20,11 +20,10 @@ import {
 import { completeOnboarding } from '../data/actions';
 import { useAuth } from '../data/auth';
 import { newId, update } from '../data/store';
-import type { DietTag, Profile } from '../data/types';
+import type { Profile } from '../data/types';
 import { localToday } from '../lib/dates';
 import {
   ACTIVITY_LABELS,
-  DIET_LABELS,
   fieldMessage,
   GOAL_LABELS,
   rejectMessage,
@@ -55,7 +54,6 @@ interface Draft {
   kidneyDisease: boolean;
   ratePctPerWeek: number;
   targetWeightKg: string;
-  dietTags: DietTag[];
 }
 
 const initial: Draft = {
@@ -72,7 +70,6 @@ const initial: Draft = {
   kidneyDisease: false,
   ratePctPerWeek: 0,
   targetWeightKg: '',
-  dietTags: [],
 };
 
 export function toProfile(d: Draft, today: string, now: string): Profile {
@@ -86,7 +83,7 @@ export function toProfile(d: Draft, today: string, now: string): Profile {
     ...(d.targetWeightKg.trim() !== '' &&
       d.goal !== 'maintain' && { targetWeightKg: Number(d.targetWeightKg) }),
     goalStartDate: today,
-    dietTags: d.dietTags,
+    dietTags: [],
     screening: {
       pregnantOrLactating: d.pregnantOrLactating,
       eatingDisorderHistory: d.eatingDisorderHistory,
@@ -99,7 +96,7 @@ export function toProfile(d: Draft, today: string, now: string): Profile {
 }
 
 type StepId =
-  'start' | 'goal' | 'sex' | 'body' | 'activity' | 'health' | 'rate' | 'target' | 'diet' | 'plan';
+  'start' | 'goal' | 'sex' | 'body' | 'activity' | 'health' | 'rate' | 'target' | 'plan';
 
 const ALL_STEPS: StepId[] = [
   'start',
@@ -110,7 +107,6 @@ const ALL_STEPS: StepId[] = [
   'health',
   'rate',
   'target',
-  'diet',
   'plan',
 ];
 
@@ -261,7 +257,6 @@ export function Onboarding() {
     health: t('Do any of these apply?'),
     rate: t('How fast do you want to go?'),
     target: t('Do you have a target weight?'),
-    diet: t('Any diet restrictions?'),
     plan: t('Your plan'),
   };
   const HINTS: Partial<Record<StepId, string>> = {
@@ -272,7 +267,6 @@ export function Onboarding() {
     ),
     rate: t('A slower pace is easier to keep up and helps keep muscle'),
     target: t("Optional. Only used to show progress; it doesn't change your daily calories"),
-    diet: t('Choose any, or skip'),
   };
 
   // Steps answered by tapping a card have no bottom button.
@@ -524,22 +518,6 @@ export function Onboarding() {
             </Card>
           )}
 
-          {step === 'diet' && (
-            <Card className="space-y-1">
-              {(Object.keys(DIET_LABELS) as DietTag[]).map((t) => (
-                <Check
-                  key={t}
-                  checked={d.dietTags.includes(t)}
-                  onChange={(on) =>
-                    set('dietTags', on ? [...d.dietTags, t] : d.dietTags.filter((x) => x !== t))
-                  }
-                >
-                  {DIET_LABELS[t]}
-                </Check>
-              ))}
-            </Card>
-          )}
-
           {step === 'plan' && evaluated.kind === 'result' && !evaluated.result.ok && (
             <Notice tone="warn" title={rejectMessage(evaluated.result.reason).title}>
               {rejectMessage(evaluated.result.reason).body}
@@ -570,10 +548,6 @@ export function Onboarding() {
             ) : step === 'health' && !anyHealth ? (
               <Button className="w-full" onClick={() => goNext()}>
                 {t('None of these')}
-              </Button>
-            ) : step === 'diet' && d.dietTags.length === 0 ? (
-              <Button className="w-full" onClick={() => goNext()}>
-                {t('No restrictions')}
               </Button>
             ) : step === 'target' && d.targetWeightKg.trim() === '' ? (
               <Button className="w-full" onClick={() => goNext()}>

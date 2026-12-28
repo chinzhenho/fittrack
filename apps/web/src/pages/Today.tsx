@@ -1,6 +1,6 @@
 import { bmi, bmiCategory, trendOn, type BmiCategory } from '@fittrack/engine';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { FoodThumb, Glyph } from '../components/Icons';
 import { SnapButton } from '../components/SnapButton';
 import { Bar, Button, Card, Notice } from '../components/ui';
@@ -19,8 +19,8 @@ import {
 } from '../logic/nutrition';
 import {
   latestWeight,
-  needsRecompute,
   planFor,
+  targetAdvice,
   targetFromPlan,
   targetOn,
   trendPoints,
@@ -38,6 +38,7 @@ const BMI_TEXT: Record<BmiCategory, string> = tr({
 export function Today() {
   const s = useAppState();
   const today = useMemo(() => localToday(), []);
+  const navigate = useNavigate();
   const [weighing, setWeighing] = useState(false);
   const profile = s.profile;
   const target = targetOn(s.targets, today);
@@ -47,6 +48,7 @@ export function Today() {
   const eaten = sumNutrients(todayMeals);
   const hide = profile.hideNumbers;
   const gap = calorieGap(profile.goal, eaten.kcal, target.caloriesKcal);
+  const advice = targetAdvice(s, today);
   const trend = trendOn(trendPoints(s.weights), today);
 
   const recompute = () => {
@@ -116,7 +118,15 @@ export function Today() {
         </p>
       </header>
 
-      {needsRecompute(s, today) && (
+      {advice?.kind === 'suggest' && (
+        <Notice title={t('A new target suggestion is ready')}>
+          {t('We worked it out from your food and weight logs.')}
+          <div className="mt-3">
+            <Button onClick={() => void navigate('/progress#adjust')}>{t('See suggestion')}</Button>
+          </div>
+        </Notice>
+      )}
+      {advice?.kind === 'recompute' && (
         <Notice title={t('Your weight trend has moved 2 kg or more')}>
           {t('You can recalculate your daily target from your latest trend weight.')}
           <div className="mt-3">
@@ -184,14 +194,14 @@ export function Today() {
           <h2 className="text-xl font-semibold tracking-tight">{t("Today's meals")}</h2>
           <Link
             to="/diary"
-            className="text-sm font-medium text-emerald-strong hover:opacity-70 dark:text-emerald"
+            className="relative after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] text-sm font-medium text-emerald-strong hover:opacity-70 dark:text-emerald"
           >
             {t('View all →')}
           </Link>
         </div>
         {todayMeals.length === 0 ? (
           <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
-            {t('Nothing logged yet today. Snap or search your first meal.')}
+            {t('Nothing logged yet today. Take a photo or add your first meal.')}
           </p>
         ) : (
           <ul className="mt-2">
@@ -263,7 +273,7 @@ export function Today() {
           {!hide && (
             <Link
               to="/progress#weights"
-              className="shrink-0 text-sm font-medium text-emerald-strong hover:opacity-70 dark:text-emerald"
+              className="relative after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] shrink-0 text-sm font-medium text-emerald-strong hover:opacity-70 dark:text-emerald"
             >
               {t('History →')}
             </Link>
@@ -420,7 +430,9 @@ function QuickWeighIn({
             onChange={(e) => setText(e.target.value)}
             className="w-20 rounded-[10px] bg-white py-1.5 text-center text-xl font-bold focus:ring-2 focus:ring-emerald/40 focus:outline-none dark:bg-slate-800"
           />
-          <span className="text-sm font-semibold text-slate-500">{t('kg')}</span>
+          <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
+            {t('kg')}
+          </span>
         </span>
         <button
           type="button"
@@ -441,7 +453,7 @@ function QuickWeighIn({
       {!ok && text.trim() !== '' && (
         <p className="mt-1.5 text-xs text-[#ff3b30]">{t('Weight must be 30–300 kg.')}</p>
       )}
-      <p className="mt-1.5 text-[0.6875rem] text-slate-500 dark:text-slate-400">
+      <p className="mt-1.5 text-[0.75rem] text-slate-500 dark:text-slate-400">
         {t('Most accurate in the morning, after the toilet and before eating.')}
       </p>
     </form>
@@ -507,7 +519,10 @@ function WeightSheet({
         </div>
 
         <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center dark:border-slate-600 dark:bg-slate-900">
-          <label htmlFor="weight-sheet-input" className="block text-xs font-bold text-slate-500">
+          <label
+            htmlFor="weight-sheet-input"
+            className="block text-xs font-bold text-slate-500 dark:text-slate-400"
+          >
             {t("Today's weight (kg)")}
           </label>
           <div className="flex items-center justify-center gap-1.5">
@@ -534,7 +549,9 @@ function WeightSheet({
             </button>
           </div>
           <div className="flex items-center justify-between border-t border-slate-200 px-2 pt-2 text-sm dark:border-slate-700">
-            <span className="text-slate-500">{t('BMI (height {h} cm)', { h: heightCm })}</span>
+            <span className="text-slate-500 dark:text-slate-400">
+              {t('BMI (height {h} cm)', { h: heightCm })}
+            </span>
             <span className="font-extrabold text-emerald-700 dark:text-emerald-300">
               {b !== null ? `${fmt1(b)} (${BMI_TEXT[bmiCategory(b)]})` : '—'}
             </span>
@@ -554,7 +571,7 @@ function WeightSheet({
           </Button>
         </div>
         <p className="text-center text-xs text-slate-500 dark:text-slate-400">
-          {t('Change your height in Me → Profile')}
+          {t('Change your height in Me → Body details')}
         </p>
       </div>
     </div>

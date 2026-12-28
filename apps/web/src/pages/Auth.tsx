@@ -155,6 +155,8 @@ function ArrowRight() {
   );
 }
 
+/** Makes a small text link easier to tap without changing how it looks. */
+const tapArea = "relative after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']";
 const linkClass = 'font-semibold text-emerald-strong hover:underline dark:text-emerald';
 
 const FEATURES: { icon: IconName; title: string; text: string }[] = tr([
@@ -354,7 +356,7 @@ export function Login() {
       footer={
         <>
           {t("Don't have an account?")}{' '}
-          <Link to="/signup" replace className={linkClass}>
+          <Link to="/signup" replace className={`${linkClass} ${tapArea}`}>
             {t('Sign up free')}
           </Link>
         </>
@@ -367,7 +369,7 @@ export function Login() {
         <Field
           label={t('Password')}
           labelAction={
-            <Link to="/reset-password" className={`text-sm ${linkClass}`}>
+            <Link to="/reset-password" className={`text-sm ${linkClass} ${tapArea}`}>
               {t('Forgot password?')}
             </Link>
           }
@@ -456,7 +458,7 @@ export function Signup() {
       footer={
         <>
           {t('Have an account?')}{' '}
-          <Link to="/login" replace className={linkClass}>
+          <Link to="/login" replace className={`${linkClass} ${tapArea}`}>
             {t('Log in')}
           </Link>
         </>

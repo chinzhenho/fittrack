@@ -48,21 +48,20 @@ import {
   type SyncStatus,
 } from '../data/sync';
 import { isPersistent, newId, replaceState, update, useAppState } from '../data/store';
-import { emptyState, type DietTag, type Profile, type TargetVersion } from '../data/types';
+import { emptyState, type Profile, type TargetVersion } from '../data/types';
 import { localToday } from '../lib/dates';
 import { DEFAULT_REMINDERS, remindersIcs, type Reminder } from '../lib/reminders';
 import { fmt1, fmtInt } from '../lib/format';
 import {
   ACTIVITY_LABELS,
   clampMessage,
-  DIET_LABELS,
   fieldMessage,
   GOAL_LABELS,
   rejectMessage,
   SEX_LABELS,
 } from '../lib/messages';
 import { setTheme, useTheme, type Theme } from '../lib/theme';
-import { latestWeight, planFor, targetFromPlan, targetOn } from '../logic/targets';
+import { latestWeight, planFor, targetAdvice, targetFromPlan, targetOn } from '../logic/targets';
 import { setLang, t, tr, useLang, type Lang } from '../lib/i18n';
 import { Avatar, avatarInitial } from '../components/Avatar';
 import { AvatarCropper } from '../components/AvatarCropper';
@@ -857,20 +856,6 @@ export function Me({ mode = 'home' }: { mode?: Mode }) {
             ]}
             onToggle={(k, v) => set('screening', { ...draft.screening, [k]: v })}
           />
-          <CheckCards
-            label={t('Diet')}
-            options={(Object.keys(DIET_LABELS) as DietTag[]).map((t) => ({
-              key: t,
-              label: DIET_LABELS[t],
-              checked: draft.dietTags.includes(t),
-            }))}
-            onToggle={(t, on) =>
-              set(
-                'dietTags',
-                on ? [...draft.dietTags, t as DietTag] : draft.dietTags.filter((x) => x !== t),
-              )
-            }
-          />
         </Card>
 
         {saveBar(t('Save'))}
@@ -915,7 +900,7 @@ export function Me({ mode = 'home' }: { mode?: Mode }) {
               {target && !hide && t(' · {v1} kcal a day', { v1: fmtInt(target.caloriesKcal) })}
             </span>
           </span>
-          <span aria-hidden="true" className="text-xl text-slate-300 dark:text-slate-500">
+          <span aria-hidden="true" className="text-xl text-slate-400 dark:text-slate-500">
             ›
           </span>
         </Link>
@@ -1240,6 +1225,7 @@ function TargetsPage({
   const toast = useToast();
   const navigate = useNavigate();
   const [recalc, setRecalc] = useState(false);
+  const advice = targetAdvice(useAppState(), today);
   if (!target) {
     return (
       <div className="space-y-4">
@@ -1301,7 +1287,7 @@ function TargetsPage({
             <div key={x.k} className="rounded-2xl bg-slate-50 px-3 py-2.5 dark:bg-slate-700/60">
               <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{x.k}</p>
               <p className="text-xl font-black">{x.v}</p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">{x.u}</p>
+              <p className="text-[0.75rem] text-slate-500 dark:text-slate-400">{x.u}</p>
             </div>
           ))}
         </div>
@@ -1364,7 +1350,7 @@ function TargetsPage({
           <p className="font-bold">
             {t('③ Goal adjustment:')}{' '}
             {adjust === 0
-              ? 'none'
+              ? t('none')
               : t('{v1}{v2} kcal', { v1: adjust > 0 ? '+' : '−', v2: fmtInt(Math.abs(adjust)) })}
           </p>
           <p className="text-slate-600 dark:text-slate-300">
@@ -1404,7 +1390,7 @@ function TargetsPage({
         )}
         <p className="text-xs text-slate-500 dark:text-slate-400">
           {t(
-            'The formula is only a starting point; everyone burns a little differently. Once you have enough logs, Progress → Target suggestion fine-tunes it from your real data.',
+            'The formula is only a starting point; everyone burns a little differently. Once you have enough logs, Progress → Calorie target check fine-tunes it from your real data.',
           )}
           <Link
             to="/how-we-calculate"
@@ -1417,7 +1403,17 @@ function TargetsPage({
 
       <Card className="space-y-3">
         <CardTitle>{t('Recalculate with your latest weight')}</CardTitle>
-        {!fresh ? (
+        {advice?.kind === 'suggest' ? (
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            {t('Your logs already give a better suggestion than the formula.')}{' '}
+            <Link
+              to="/progress#adjust"
+              className="font-semibold text-emerald-strong dark:text-emerald"
+            >
+              {t('See suggestion')}
+            </Link>
+          </p>
+        ) : !fresh ? (
           <p className="text-sm text-slate-600 dark:text-slate-300">
             {t('Log a weigh-in first to recalculate.')}
           </p>

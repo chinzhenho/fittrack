@@ -1,7 +1,7 @@
 import { addDays, trendOn } from '@fittrack/engine';
 import type { AppState } from '../data/types';
 import { fmt1, fmtInt } from '../lib/format';
-import { adaptiveFor, targetOn, trendPoints } from './targets';
+import { targetAdvice, targetOn, trendPoints } from './targets';
 import { datesBetween, mondayOf, weeklySummary } from './weekly';
 import { t, tr } from '../lib/i18n';
 
@@ -265,9 +265,8 @@ export function insightsFor(s: AppState, today: string): Insight[] {
   }
 
   // Adjustment suggestion ready.
-  const adaptive = adaptiveFor(s, today);
-  const kept = s.adaptiveKeptOn.some((d) => d > addDays(today, -14));
-  if (adaptive?.ok && tg && adaptive.proposedTargetKcal !== tg.caloriesKcal && !kept) {
+  const advice = targetAdvice(s, today);
+  if (advice?.kind === 'suggest') {
     out.push({
       id: 'adjust_ready',
       category: 'adjust',
@@ -276,7 +275,7 @@ export function insightsFor(s: AppState, today: string): Insight[] {
       body: t(
         "Based on your recent logs, we worked out a daily target that may suit you better. It's your choice whether to use it.",
       ),
-      data: t('Based on {windowDays} days of logs', { windowDays: adaptive.windowDays }),
+      data: t('Based on {windowDays} days of logs', { windowDays: advice.result.windowDays }),
       action: { label: t('See suggestion'), to: '#adjust' },
       numeric: true,
       priority: 2,

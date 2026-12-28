@@ -13,10 +13,10 @@ import { formatDay, localToday, shortDate } from '../lib/dates';
 import { fmt1, fmtInt } from '../lib/format';
 import { CATEGORY_LABELS, insightKey, insightsFor, type Insight } from '../logic/insights';
 import {
-  adaptiveFor,
   latestWeight,
   macrosForAdaptive,
   startWeightKg,
+  targetAdvice,
   targetOn,
   trendPoints,
 } from '../logic/targets';
@@ -167,13 +167,13 @@ function BodySection({ s, profile, today }: { s: AppState; profile: Profile; tod
     <Section id="body" title={t('Your weight')} action={action}>
       <div className="mb-3 grid grid-cols-3 gap-2 text-center">
         <div className="rounded-2xl bg-slate-50 px-2 py-2 dark:bg-slate-700/60">
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          <p className="text-[0.75rem] font-semibold text-slate-500 dark:text-slate-400">
             {t('Start')}
           </p>
           <p className="font-black">{start !== null ? t('{v1} kg', { v1: fmt1(start) }) : '—'}</p>
         </div>
         <div className="rounded-2xl bg-emerald-50 px-2 py-2 dark:bg-emerald/15">
-          <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200">
+          <p className="text-[0.75rem] font-semibold text-emerald-800 dark:text-emerald-200">
             {t('Latest')}
           </p>
           <p className="font-black">
@@ -181,7 +181,7 @@ function BodySection({ s, profile, today }: { s: AppState; profile: Profile; tod
           </p>
         </div>
         <div className="rounded-2xl bg-slate-50 px-2 py-2 dark:bg-slate-700/60">
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          <p className="text-[0.75rem] font-semibold text-slate-500 dark:text-slate-400">
             {t('Goal')}
           </p>
           <p className="font-black">
@@ -322,18 +322,14 @@ function AdjustSection({ s, profile, today }: { s: AppState; profile: Profile; t
   const toast = useToast();
   const target = targetOn(s.targets, today);
   if (!target) return null;
-  const adaptive = adaptiveFor(s, today);
-  const lastAdaptive = s.targets.filter((t) => t.reason === 'adaptive').at(-1);
-  const cooldown = lastAdaptive !== undefined && lastAdaptive.effectiveFrom > addDays(today, -14);
-  const keptOn = [...s.adaptiveKeptOn].sort().at(-1);
-  const kept = keptOn !== undefined && keptOn > addDays(today, -14);
-
   // Shown only once there is a result: while data is still building up, after the user
   // chose to keep the target, or right after a change, there is nothing to act on.
-  if (cooldown || kept || !adaptive?.ok) return null;
+  const advice = targetAdvice(s, today);
+  if (advice?.kind !== 'suggest' && advice?.kind !== 'fits') return null;
+  const adaptive = advice.result;
 
   let body: ReactNode;
-  if (adaptive.proposedTargetKcal === target.caloriesKcal) {
+  if (advice.kind === 'fits') {
     body = (
       <p className="text-sm">
         {t(
@@ -353,19 +349,19 @@ function AdjustSection({ s, profile, today }: { s: AppState; profile: Profile; t
       <div className="space-y-3 text-sm">
         <div className="flex items-center justify-center gap-3 rounded-2xl bg-slate-50 py-3 dark:bg-slate-700/60">
           <div className="text-center">
-            <p className="text-xs text-slate-500">{t('Now')}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{t('Now')}</p>
             <p className="text-lg font-black">{fmtInt(target.caloriesKcal)}</p>
           </div>
           <span aria-hidden="true" className="text-xl text-slate-400">
             →
           </span>
           <div className="text-center">
-            <p className="text-xs text-slate-500">{t('Suggested')}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{t('Suggested')}</p>
             <p className="text-lg font-black text-emerald-strong dark:text-emerald">
               {fmtInt(adaptive.proposedTargetKcal)}
             </p>
           </div>
-          <span className="text-xs text-slate-500">{t('kcal / day')}</span>
+          <span className="text-xs text-slate-500 dark:text-slate-400">{t('kcal / day')}</span>
         </div>
         <p>
           {t(
@@ -654,7 +650,7 @@ function WeightHistorySection({ s, today }: { s: AppState; today: string }) {
                     <button
                       type="button"
                       aria-label={t('Delete weigh-in for {date}', { date: e.date })}
-                      className="flex size-9 items-center justify-center rounded-full text-slate-400 hover:bg-red-50 hover:text-[#ff3b30] dark:hover:bg-red-950"
+                      className="flex size-9 items-center justify-center rounded-full text-slate-500 hover:bg-red-50 dark:text-slate-400 hover:text-[#ff3b30] dark:hover:bg-red-950"
                       onClick={() => {
                         update((x) => removeWeight(x, e.id));
                         if (editingId === e.id) resetForm();

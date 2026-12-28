@@ -1,5 +1,12 @@
-import { useEffect, type ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { useEffect, useLayoutEffect, type ReactNode } from 'react';
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigationType,
+} from 'react-router';
 import { AppShell } from './components/AppShell';
 import { ToastProvider } from './components/Toast';
 import { useAuth } from './data/auth';
@@ -15,6 +22,16 @@ import { Me } from './pages/Me';
 import { Onboarding } from './pages/Onboarding';
 import { Progress } from './pages/Progress';
 import { Today } from './pages/Today';
+
+/** A new page starts at the top. Back/forward keeps the place, and #links scroll to their section. */
+export function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+  const type = useNavigationType();
+  useLayoutEffect(() => {
+    if (type !== 'POP' && !hash) window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
 
 /** Where a visitor without a profile on this device should go. */
 function useEntryRoute(): 'loading' | '/onboarding' | '/welcome' {
@@ -100,6 +117,7 @@ export function App() {
   }, [saved]);
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <ToastProvider>
         <AppRoutes key={lang} />
       </ToastProvider>

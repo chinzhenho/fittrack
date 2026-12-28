@@ -265,7 +265,7 @@ export function CameraScreen({
           ))}
         </div>
         <div className="mx-auto flex max-w-sm items-center justify-between">
-          <label className="flex w-16 cursor-pointer flex-col items-center gap-1 text-[11px] font-semibold">
+          <label className="flex w-16 cursor-pointer flex-col items-center gap-1 text-[0.75rem] font-semibold">
             <span className="flex size-12 items-center justify-center rounded-2xl border-2 border-white/70 bg-white/15 text-xl backdrop-blur">
               🖼️
             </span>
@@ -284,7 +284,7 @@ export function CameraScreen({
           <button
             type="button"
             onClick={() => onManual(meal)}
-            className="flex w-16 flex-col items-center gap-1 text-[11px] font-semibold"
+            className="flex w-16 flex-col items-center gap-1 text-[0.75rem] font-semibold"
           >
             <span className="flex size-12 items-center justify-center rounded-2xl border-2 border-white/70 bg-white/15 text-xl backdrop-blur">
               ✍️

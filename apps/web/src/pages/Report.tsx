@@ -218,9 +218,9 @@ function WeightChart({
 function Tile({ label, value, note }: { label: string; value: string; note?: string | undefined }) {
   return (
     <div className="rounded-[12px] bg-slate-50 px-3 py-2 print:border print:border-slate-200 print:bg-white">
-      <p className="text-[0.6875rem] text-slate-500">{label}</p>
+      <p className="text-[0.75rem] print:text-[0.6875rem] text-slate-500">{label}</p>
       <p className="text-lg leading-tight font-bold print:text-base">{value}</p>
-      {note && <p className="text-[0.6875rem] text-slate-500">{note}</p>}
+      {note && <p className="text-[0.75rem] print:text-[0.6875rem] text-slate-500">{note}</p>}
     </div>
   );
 }
@@ -322,8 +322,9 @@ export function Report() {
         </div>
       </div>
 
-      {/* The printable report: page 1 is a one-page summary for 30 days. */}
-      <article className="space-y-4 rounded-[22px] bg-white p-4 text-[0.8125rem] text-navy print:space-y-3 print:rounded-none print:p-0 print:text-[9.5px] dark:bg-slate-800 dark:text-slate-100 print:dark:bg-white print:dark:text-black">
+      {/* Always a white sheet, also in dark mode: it is what gets printed.
+          The printable report: page 1 is a one-page summary for 30 days. */}
+      <article className="space-y-4 rounded-[22px] bg-white p-4 text-[0.8125rem] text-navy print:space-y-3 print:rounded-none print:p-0 print:text-[9.5px]">
         <header className="flex items-center justify-between gap-3 border-b border-slate-200 pb-2">
           <div className="flex items-center gap-2">
             <img src="/brand/icon-192.png" alt="" className="size-8 rounded-lg print:size-7" />
@@ -385,13 +386,13 @@ export function Report() {
           <div className="break-inside-avoid">
             <p className="mb-1 font-semibold">{t('Calories per day')}</p>
             <CaloriesChart rows={rows} gaining={gaining} />
-            <p className="mt-0.5 flex gap-3 text-[0.6875rem] text-slate-500">
+            <p className="mt-0.5 flex gap-3 text-[0.75rem] print:text-[0.6875rem] text-slate-500">
               <span>
                 <span className="mr-1 inline-block size-2 rounded-sm bg-[#4e8a66]" />
                 {t('On track')}
               </span>
               <span>
-                <span className="mr-1 inline-block size-2 rounded-sm bg-[#b5793a] dark:bg-[#e8b978]" />
+                <span className="mr-1 inline-block size-2 rounded-sm bg-[#b5793a]" />
                 {gaining ? t('Under target') : t('Over target')}
               </span>
             </p>
@@ -407,7 +408,7 @@ export function Report() {
           <div className="grid grid-cols-3 gap-3">
             {macros.map((m) => (
               <div key={m.label}>
-                <p className="flex justify-between text-xs">
+                <p className="flex flex-wrap justify-between gap-x-1 text-[0.75rem] print:text-xs">
                   <span>{m.label}</span>
                   <span className="font-semibold">
                     {m.avg !== null ? `${fmtInt(m.avg)} g` : '—'}
@@ -434,7 +435,7 @@ export function Report() {
           <p className="mb-1 font-semibold">{t('Day by day')}</p>
           <table className="w-full border-collapse tabular-nums">
             <thead>
-              <tr className="border-b border-slate-300 text-[0.6875rem]">
+              <tr className="border-b border-slate-300 text-[0.75rem] print:text-[0.6875rem]">
                 <th className={`${th} text-left`}>{t('Date')}</th>
                 <th className={`${th} text-right`}>{t('kcal')}</th>
                 <th className={`${th} text-right`}>{t('Protein')}</th>
@@ -447,12 +448,12 @@ export function Report() {
               {rows.map((r) => (
                 <tr
                   key={r.date}
-                  className={`border-b border-slate-100 ${r.logged ? '' : 'text-slate-400'}`}
+                  className={`border-b border-slate-100 ${r.logged ? '' : 'text-slate-500'}`}
                 >
                   <td className={`${td} text-left whitespace-nowrap`}>{dayLabel(r.date)}</td>
                   <td className={`${td} text-right font-semibold`}>
                     {r.logged ? fmtInt(r.kcal) : '—'}
-                    {r.complete && <span className="ml-0.5 text-[#248a3d]">✓</span>}
+                    {r.complete && <span className="ml-0.5 text-[#1f7a35]">✓</span>}
                   </td>
                   <td className={`${td} text-right`}>
                     {r.logged ? `${fmtInt(r.proteinG)} g` : ''}
@@ -466,7 +467,7 @@ export function Report() {
               ))}
             </tbody>
           </table>
-          <p className="mt-1 text-[0.6875rem] text-slate-500">
+          <p className="mt-1 text-[0.75rem] print:text-[0.6875rem] text-slate-500">
             {t(
               '✓ = a fully logged day. Averages only count days with food logged. Calories and nutrients are estimates and not medical advice.',
             )}
@@ -519,7 +520,7 @@ export function Report() {
         <button
           type="button"
           onClick={downloadJson}
-          className="text-sm text-emerald-strong hover:opacity-70 dark:text-emerald"
+          className="min-h-11 text-sm text-emerald-strong hover:opacity-70 dark:text-emerald"
         >
           {t('Download the raw data file instead (JSON, for backups)')}
         </button>

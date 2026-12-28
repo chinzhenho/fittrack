@@ -65,7 +65,7 @@ export function Diary() {
           </span>
           <span
             aria-hidden="true"
-            className={`text-slate-400 transition ${picking ? 'rotate-180' : ''}`}
+            className={`text-slate-500 transition dark:text-slate-400 ${picking ? 'rotate-180' : ''}`}
           >
             ▾
           </span>
@@ -272,7 +272,10 @@ function MealRow({ item: i, hide }: { item: MealItem; hide: boolean }) {
               {fmtInt(i.nutrients.kcal)} {t('kcal')}
             </span>
           )}
-          <span aria-hidden="true" className="shrink-0 pr-1 text-sm text-slate-400">
+          <span
+            aria-hidden="true"
+            className="shrink-0 pr-1 text-sm text-slate-500 dark:text-slate-400"
+          >
             ✎
           </span>
         </button>
@@ -312,7 +315,10 @@ function MealRow({ item: i, hide }: { item: MealItem; hide: boolean }) {
         {meal === 'snack' && (
           <div>
             <label htmlFor={`name-${i.id}`} className="text-sm font-semibold">
-              {t('Name')} <span className="font-normal text-slate-500">{t('(optional)')}</span>
+              {t('Name')}{' '}
+              <span className="font-normal text-slate-500 dark:text-slate-400">
+                {t('(optional)')}
+              </span>
             </label>
             <input
               id={`name-${i.id}`}

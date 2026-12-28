@@ -146,7 +146,9 @@ export function AddFood() {
           <div>
             <label htmlFor="snack-name" className="text-sm font-semibold">
               {t('Name this meal')}{' '}
-              <span className="font-normal text-slate-500">{t('(optional)')}</span>
+              <span className="font-normal text-slate-500 dark:text-slate-400">
+                {t('(optional)')}
+              </span>
             </label>
             <input
               id="snack-name"
@@ -499,7 +501,9 @@ function PhotoCard({
           <div>
             <label htmlFor="album-note" className="text-sm font-semibold">
               {t('What is it?')}{' '}
-              <span className="font-normal text-slate-500">{t('(optional)')}</span>
+              <span className="font-normal text-slate-500 dark:text-slate-400">
+                {t('(optional)')}
+              </span>
             </label>
             <input
               id="album-note"
