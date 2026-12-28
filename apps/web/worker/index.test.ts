@@ -8,6 +8,7 @@ const env = {
   AI_DAILY_LIMITS: '{"gemini-test":18}',
   SUPABASE_URL: 'https://db.example',
   SUPABASE_KEY: 'anon',
+  AI_LIMIT_SECRET: 's3cret',
 };
 
 const AI_JSON = JSON.stringify({
@@ -40,10 +41,14 @@ function fakeFetch({
   model?: boolean | 'missing';
 }): {
   calls: string[];
+  secretSentTo: string[];
 } {
   const calls: string[] = [];
-  vi.stubGlobal('fetch', (input: string) => {
+  const secretSentTo: string[] = [];
+  vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
     const url = String(input);
+    if (new Headers(init?.headers).get('x-worker-secret') === 's3cret')
+      secretSentTo.push(new URL(url).host);
     if (url.includes('/rpc/photo_quota_left')) {
       calls.push('left');
       if (typeof left === 'object')
@@ -80,7 +85,7 @@ function fakeFetch({
         : new Response('busy', { status: 503 }),
     );
   });
-  return { calls };
+  return { calls, secretSentTo };
 }
 
 const post = () =>
@@ -102,6 +107,13 @@ describe('food photo quota', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ remaining: 4 });
     expect(calls).toEqual(['left', 'model', 'gemini', 'use']);
+  });
+
+  it('sends the Worker secret to Supabase only, never to the AI', async () => {
+    const { calls, secretSentTo } = fakeFetch({ left: 5, geminiOk: true });
+    await post();
+    expect(calls).toContain('gemini');
+    expect(secretSentTo).toEqual(['db.example', 'db.example', 'db.example']);
   });
 
   it('does not count a photo when the AI is busy', async () => {

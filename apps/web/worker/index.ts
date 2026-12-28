@@ -33,6 +33,8 @@ interface Env {
   GEMINI_MODELS?: string;
   /** JSON {model: most calls a day}; models not listed are never called. */
   AI_DAILY_LIMITS?: string;
+  /** Proves to the limit functions that the call comes from this Worker (secret). */
+  AI_LIMIT_SECRET?: string;
   SUPABASE_URL: string;
   SUPABASE_KEY: string;
 }
@@ -87,6 +89,19 @@ export default {
   },
 };
 
+/**
+ * Headers for the limit functions: the user's own token, plus the secret that stops
+ * people from calling them directly (supabase/migrations/*_worker_only_limits.sql).
+ */
+function limitHeaders(env: Env, token: string): Record<string, string> {
+  return {
+    apikey: env.SUPABASE_KEY,
+    authorization: `Bearer ${token}`,
+    'content-type': 'application/json',
+    ...(env.AI_LIMIT_SECRET && { 'x-worker-secret': env.AI_LIMIT_SECRET.trim() }),
+  };
+}
+
 /** Daily call limits per model from AI_DAILY_LIMITS. */
 function dailyLimits(env: Env): Record<string, number> {
   try {
@@ -118,11 +133,7 @@ async function reserveModel(
   if (!limit) return false;
   const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/use_ai_model`, {
     method: 'POST',
-    headers: {
-      apikey: env.SUPABASE_KEY,
-      authorization: `Bearer ${token}`,
-      'content-type': 'application/json',
-    },
+    headers: limitHeaders(env, token),
     body: JSON.stringify({
       p_model: model,
       p_daily_limit: limit,
@@ -215,11 +226,7 @@ async function quotaCall(
 ): Promise<QuotaResult> {
   const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${fn}`, {
     method: 'POST',
-    headers: {
-      apikey: env.SUPABASE_KEY,
-      authorization: `Bearer ${token}`,
-      'content-type': 'application/json',
-    },
+    headers: limitHeaders(env, token),
     body: '{}',
   });
   if (res.status === 401 || res.status === 403) return { kind: 'login' };
