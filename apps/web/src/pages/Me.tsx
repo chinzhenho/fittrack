@@ -1,44 +1,48 @@
+import { DEMO, enterDemo } from '../data/demo';
+import { Confirm, Named } from '../components/Confirm';
+import { MonthCalendar } from '../components/MonthCalendar';
+import { FaceMaker, useDraw } from '../components/FaceMaker';
+import { READY_FACES, type Face } from '../lib/face';
+import { Glyph, type IconName } from '../components/Icons';
 import {
-  ACTIVITY_FACTORS,
-  ageOn,
   EngineInputError,
+  INPUT_LIMITS,
   RATE_PCT_PER_WEEK,
-  SEX_CONSTANT,
   type ActivityLevel,
   type FormulaSex,
   type Goal,
 } from '@fittrack/engine';
-import { useMemo, useState, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router';
-import { clearThumbs } from '../data/photoThumbs';
+import { useState, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { TargetCompare } from '../components/TargetCompare';
+import { Picker } from '../components/Picker';
 import { useToast } from '../components/Toast';
 import {
-  BackArrow,
-  backButtonClass,
+  BackButton,
   Button,
-  Card,
-  CardTitle,
+  cardClass,
+  CheckList,
+  Choices,
   Field,
+  groupTitleClass,
   inputClass,
-  LinkRowContent,
+  InputRow,
   linkRowClass,
   List,
+  mintClass,
   Notice,
   PageTitle,
+  rowsClass,
+  Segmented,
+  SegmentRow,
+  SelectRow,
+  Sheet,
   Stepper,
   Switch,
+  textLinkClass,
   ToggleRow,
-  SelectRow,
-  ChoiceCards,
-  CheckCards,
 } from '../components/ui';
-import {
-  addTarget,
-  saveProfile,
-  setHideNumbers,
-  setLanguage,
-  updateProfileDetails,
-} from '../data/actions';
+import { saveProfile, setHideNumbers, setLanguage, updateProfileDetails } from '../data/actions';
 import { useAuth } from '../data/auth';
 import {
   deleteAccount,
@@ -48,24 +52,36 @@ import {
   type SyncStatus,
 } from '../data/sync';
 import { isPersistent, newId, replaceState, update, useAppState } from '../data/store';
-import { emptyState, type Profile, type TargetVersion } from '../data/types';
-import { localToday } from '../lib/dates';
-import { DEFAULT_REMINDERS, remindersIcs, type Reminder } from '../lib/reminders';
-import { fmt1, fmtInt } from '../lib/format';
+import { emptyState, type Profile } from '../data/types';
+import { useGoBack } from '../lib/nav';
+import { useToday } from '../lib/useToday';
+import { formatDay, localToday, longDate } from '../lib/dates';
 import {
-  ACTIVITY_LABELS,
-  clampMessage,
-  fieldMessage,
-  GOAL_LABELS,
-  rejectMessage,
-  SEX_LABELS,
-} from '../lib/messages';
+  currentReminders,
+  loadReminders,
+  markAdded,
+  outdated,
+  remindersIcs,
+  saveReminders,
+  timeText,
+  type Reminder,
+  type ReminderId,
+  type ReminderSettings,
+  type Repeat,
+} from '../lib/reminders';
+import { Logo } from '../components/Logo';
+import { fmt1, fmtInt } from '../lib/format';
+import { ACTIVITY_LABELS, fieldMessage, GOAL_LABELS, rejectMessage } from '../lib/messages';
 import { setTheme, useTheme, type Theme } from '../lib/theme';
-import { latestWeight, planFor, targetAdvice, targetFromPlan, targetOn } from '../logic/targets';
-import { setLang, t, tr, useLang, type Lang } from '../lib/i18n';
+import { latestWeight, planFor, planForSaved, targetFromPlan, targetOn } from '../logic/targets';
+import { gap, setLang, t, tn, tr, useLang, type Lang } from '../lib/i18n';
 import { Avatar, avatarInitial } from '../components/Avatar';
 import { AvatarCropper } from '../components/AvatarCropper';
-import { createPortal } from 'react-dom';
+import { FaqGroups } from './Info';
+import { TargetsPage } from './Targets';
+import { WeightsPage } from './Weights';
+import { GoalWeightSheet } from '../components/GoalWeightSheet';
+import { WeighInSheet } from '../components/WeighInSheet';
 
 const RATE_OPTIONS: Record<Goal, number[]> = {
   fat_loss: [0.25, 0.5, 0.75, 1],
@@ -73,6 +89,16 @@ const RATE_OPTIONS: Record<Goal, number[]> = {
   muscle_gain: [0.1, 0.25, 0.5],
   weight_gain: [0.25, 0.5],
 };
+
+const PACE_LABELS: Record<number, string> = tr({
+  0.1: 'Gentle',
+  0.25: 'Gentle',
+  0.5: 'Moderate',
+  0.75: 'Faster',
+  1: 'Fastest',
+});
+
+const formTitleClass = 'mb-3 text-[1.1875rem] leading-tight font-semibold';
 
 const SYNC_TEXT: Record<SyncStatus, string> = tr({
   off: '',
@@ -82,182 +108,189 @@ const SYNC_TEXT: Record<SyncStatus, string> = tr({
   error: 'Sync failed. It will retry automatically.',
 });
 
-const REASON_LABELS: Record<TargetVersion['reason'], string> = tr({
-  initial: 'Initial',
-  profile_change: 'Profile update',
-  adaptive: 'Adjusted',
-});
+/** Every quarter of an hour, plus the time chosen earlier. */
+const timesOfDay = (chosen: string) =>
+  [
+    ...new Set([
+      chosen,
+      ...Array.from(
+        { length: 96 },
+        (_, i) =>
+          `${String(Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`,
+      ),
+    ]),
+  ].sort();
 
-const AVATARS = ['😊', '😄', '😎', '🐱', '🐶', '🐼', '🐨', '🦊', '🐰', '🐻', '🐯', '🐧'];
+type Mode =
+  'home' | 'plan' | 'profile' | 'targets' | 'reminders' | 'data' | 'about' | 'help' | 'weights';
 
-type Mode = 'home' | 'plan' | 'profile' | 'body' | 'targets';
-
-type Macros = Pick<TargetVersion, 'caloriesKcal' | 'proteinG' | 'carbsG' | 'fatG'>;
-
-/** Old and new daily targets side by side, before the user confirms a change. */
-function TargetCompare({
-  before,
-  after,
-  onConfirm,
-  onKeep,
+/** A row that opens a page: what it is on the left, its present value on the right. */
+function Row({
+  to,
+  title,
+  value,
+  icon,
 }: {
-  before: Macros;
-  after: Macros;
-  onConfirm: () => void;
-  onKeep: () => void;
+  to: string;
+  title: string;
+  value?: ReactNode;
+  icon?: IconName;
 }) {
-  const rows: { k: string; a: number; b: number; u: string }[] = [
-    { k: t('Daily calories'), a: before.caloriesKcal, b: after.caloriesKcal, u: 'kcal' },
-    { k: t('Protein'), a: before.proteinG, b: after.proteinG, u: 'g' },
-    { k: t('Carbs'), a: before.carbsG, b: after.carbsG, u: 'g' },
-    { k: t('Fat'), a: before.fatG, b: after.fatG, u: 'g' },
-  ];
+  const { pathname } = useLocation();
   return (
-    <div
-      role="region"
-      aria-label={t('Old and new targets')}
-      className="space-y-3 rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald/40 dark:bg-emerald/10"
-    >
-      <p className="font-bold">{t('Update your daily target?')}</p>
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-xs text-slate-500 dark:text-slate-400">
-            <th scope="col" className="text-left font-semibold">
-              {t('Item')}
-            </th>
-            <th scope="col" className="text-right font-semibold">
-              {t('Now')}
-            </th>
-            <th scope="col" className="text-right font-semibold">
-              {t('New')}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.k} className="border-t border-emerald-100 dark:border-emerald/20">
-              <th scope="row" className="py-1.5 text-left font-medium">
-                {r.k}
-              </th>
-              <td className="text-right text-slate-500 dark:text-slate-400">
-                {fmtInt(r.a)} {r.u}
-              </td>
-              <td className="text-right font-bold">
-                {fmtInt(r.b)} {r.u}
-                {r.b !== r.a && (
-                  <span className="ml-1 text-xs font-semibold text-emerald-strong dark:text-emerald">
-                    ({r.b > r.a ? '+' : '−'}
-                    {fmtInt(Math.abs(r.b - r.a))})
-                  </span>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="text-xs text-slate-600 dark:text-slate-300">
-        {t('The new target starts today. Past food logs and target history are kept unchanged.')}
-      </p>
-      <div className="grid grid-cols-2 gap-2">
-        <Button variant="secondary" onClick={onKeep}>
-          {t('Keep current plan')}
-        </Button>
-        <Button onClick={onConfirm}>{t('Confirm update')}</Button>
-      </div>
-    </div>
+    <Link to={to} state={{ from: pathname }} className={linkRowClass}>
+      <span className="flex min-w-0 items-center gap-3 text-[1.0625rem]">
+        {icon && <Glyph name={icon} className="size-5.5 shrink-0" />}
+        {title}
+      </span>
+      <span className="flex shrink-0 items-center gap-1.5 text-[1.0625rem] text-slate-500 dark:text-slate-400">
+        <span className="tabular-nums">{value}</span>
+        <Glyph name="chevronRight" className="size-4 shrink-0 text-slate-400" />
+      </span>
+    </Link>
   );
 }
 
-function Row({ to, title, sub }: { to: string; title: string; sub?: ReactNode }) {
+/** A row that only tells something. */
+const goalClass =
+  'press min-w-0 py-1 text-left transition-opacity first:pr-3 hover:opacity-70 not-first:pl-4';
+
+function GoalFigure({ label, value }: { label: string; value: string | null }) {
   return (
-    <li>
-      <Link
-        to={to}
-        className="flex min-h-[3.75rem] w-full items-center gap-3 py-2 text-left transition hover:opacity-70"
-      >
-        <span className="min-w-0 flex-1">
-          <span className="block text-[1.0625rem]">{title}</span>
-          {sub && (
-            <span className="block truncate text-sm text-slate-500 dark:text-slate-400">{sub}</span>
-          )}
-        </span>
-        <span aria-hidden="true" className="text-slate-400">
-          ›
-        </span>
-      </Link>
-    </li>
+    <>
+      <span className="block text-sm text-slate-600 dark:text-slate-300">{label}</span>
+      <span className="block text-[1.25rem] leading-snug font-bold tabular-nums">
+        {value ?? '—'}
+      </span>
+    </>
   );
 }
+
+const pillClass =
+  'press flex min-h-12 items-center justify-center rounded-xl px-4 text-base font-semibold';
 
 const rowButtonClass =
-  'flex min-h-[3.75rem] w-full items-center gap-3 py-2 text-left transition hover:opacity-70';
+  'flex min-h-12 w-full items-center gap-3 py-2.5 text-left transition-opacity hover:opacity-70 active:opacity-40';
 
 /** Daily reminders added to the phone's own calendar (see lib/reminders.ts). */
+const REMINDER_ICONS: Record<ReminderId, IconName> = {
+  weigh: 'scale',
+  breakfast: 'egg',
+  lunch: 'fork',
+  dinner: 'moon',
+};
+
 function RemindersCard() {
-  const [reminders, setReminders] = useState<Reminder[]>(DEFAULT_REMINDERS);
+  const today = useToday();
   const toast = useToast();
-  const anyOn = reminders.some((r) => r.on);
-  const setOne = (id: Reminder['id'], patch: Partial<Reminder>) =>
-    setReminders((list) => list.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  const [settings, setSettings] = useState(loadReminders);
+  const reminders = currentReminders(settings);
+  const chosen = reminders.filter((r) => r.on);
+  const example = chosen[0];
+  const stale = outdated(settings);
+  const save = (next: ReminderSettings) => {
+    setSettings(next);
+    saveReminders(next);
+  };
+  const setOne = ({ id, time, on }: Reminder, patch: Partial<Pick<Reminder, 'time' | 'on'>>) =>
+    save({ ...settings, times: { ...settings.times, [id]: { time, on, ...patch } } });
   const download = () => {
-    const ics = remindersIcs(reminders, localToday(), `${window.location.origin}/today`);
+    const ics = remindersIcs(
+      reminders,
+      localToday(),
+      `${window.location.origin}/today`,
+      new Date(),
+      settings.repeat,
+    );
     const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = 'eathealthee-reminders.ics';
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    save(markAdded(settings, localToday()));
     toast({ text: t('Open the downloaded file to add the reminders to your calendar') });
   };
   return (
-    <div className="space-y-2">
-      <List
-        title={t('Reminders')}
-        footer={t(
-          "Reminders are added to your phone's calendar (iPhone Calendar, Google Calendar or Outlook). To change or stop them later, edit or delete the EatHealthee events there.",
-        )}
-      >
+    <section aria-label={t('Reminders')} className="space-y-5">
+      {example && (
+        <div className={mintClass}>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            {t('This is how it looks on your phone')}
+          </p>
+          <div className="mt-2.5 flex items-center gap-3 rounded-xl bg-card p-3">
+            <Logo className="size-10 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="block leading-snug font-semibold">EatHealthee: {example.title}</span>
+              <span className="block text-sm text-slate-500 dark:text-slate-400">
+                {timeText(example.time)}
+              </span>
+            </span>
+          </div>
+        </div>
+      )}
+
+      <List>
         {reminders.map((r) => (
-          <div key={r.id} className="flex min-h-12 items-center justify-between gap-3 py-2">
+          <div key={r.id} className="flex min-h-14 items-center gap-3 py-2">
+            <Glyph name={REMINDER_ICONS[r.id]} className="size-5.5 shrink-0" />
             <span
-              className={`text-[1.0625rem] ${r.on ? '' : 'text-slate-500 dark:text-slate-400'}`}
+              className={`min-w-0 flex-1 text-[1.0625rem] ${r.on ? '' : 'text-slate-500 dark:text-slate-400'}`}
             >
               {r.label}
             </span>
-            <span className="flex items-center gap-3">
-              <input
-                type="time"
-                aria-label={t('{label} reminder time', { label: r.label })}
-                value={r.time}
-                disabled={!r.on}
-                onChange={(e) => e.target.value && setOne(r.id, { time: e.target.value })}
-                className="min-h-8 rounded-[8px] bg-[#767680]/[0.12] px-2 text-[1.0625rem] disabled:opacity-40 dark:bg-[#767680]/[0.24]"
+            <Picker
+              label={t('{label} reminder time', { label: r.label })}
+              value={r.time}
+              disabled={!r.on}
+              options={timesOfDay(r.time).map((time) => ({ value: time, label: timeText(time) }))}
+              onChange={(time) => setOne(r, { time })}
+              className="press flex min-h-11 items-center gap-1.5 rounded-xl bg-field px-2.5 text-base tabular-nums disabled:opacity-40"
+            >
+              {timeText(r.time)}
+              <Glyph
+                name="chevronDown"
+                className="size-4 text-slate-500 max-[359px]:hidden"
+                strokeWidth={2.2}
               />
-              <Switch label={r.label} checked={r.on} onChange={(on) => setOne(r.id, { on })} />
-            </span>
+            </Picker>
+            <Switch label={r.label} checked={r.on} onChange={(on) => setOne(r, { on })} />
           </div>
         ))}
-        <button
-          type="button"
-          disabled={!anyOn}
-          onClick={download}
-          className="min-h-12 w-full text-left text-[1.0625rem] text-emerald-strong disabled:opacity-40 dark:text-emerald"
-        >
-          {t('Add to my calendar')}
-        </button>
+        <SelectRow<Repeat>
+          icon="calendar"
+          label={t('Repeat')}
+          value={settings.repeat}
+          options={[
+            { value: 'daily', label: t('Every day') },
+            { value: 'weekdays', label: t('Monday to Friday') },
+          ]}
+          onChange={(repeat) => save({ ...settings, repeat })}
+        />
       </List>
-    </div>
-  );
-}
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title}>
-      <h2 className="mb-1 text-xs font-semibold tracking-[0.08em] text-emerald-strong uppercase dark:text-emerald">
-        {title}
-      </h2>
-      <div className="divide-y divide-slate-200 border-y border-slate-200 dark:divide-white/10 dark:border-white/10 [&>ul]:divide-y [&>ul]:divide-slate-200 dark:[&>ul]:divide-white/10">
-        {children}
+      {settings.added && (
+        <p role="status" className="text-sm">
+          {stale === 'language'
+            ? t(
+                'The reminders in your calendar are still in the other language. Delete the old EatHealthee events there, then add them again.',
+              )
+            : stale === 'times'
+              ? t(
+                  'You changed something since. Delete the old EatHealthee events in your calendar, then add them again.',
+                )
+              : t('Calendar file made: {date}', { date: formatDay(settings.added.on, today) })}
+        </p>
+      )}
+      <div>
+        <Button className="w-full" disabled={chosen.length === 0} onClick={download}>
+          {t('Add to my calendar')}
+        </Button>
+        <p className="mt-2.5 text-sm text-slate-500 dark:text-slate-400">
+          {t(
+            "Reminders are added to your phone's calendar (iPhone Calendar, Google Calendar or Outlook). To change or stop them later, edit or delete the EatHealthee events there.",
+          )}
+        </p>
       </div>
     </section>
   );
@@ -275,13 +308,17 @@ function AvatarSheet({
   onPick: (next: Profile) => void;
   onClose: () => void;
 }) {
-  const without = (p: Profile, ...keys: ('avatar' | 'avatarPhoto')[]) => {
+  const without = (p: Profile, ...keys: ('avatar' | 'avatarPhoto' | 'avatarFace')[]) => {
     const next: Profile = { ...p };
     for (const k of keys) delete next[k];
     return next;
   };
   // A new photo opens the round editor first (move and zoom, like Instagram).
   const [cropping, setCropping] = useState<File | null>(null);
+  const [making, setMaking] = useState(false);
+  const { draw, again } = useDraw();
+  const pickFace = (avatarFace: Face, avatarPhoto: string) =>
+    onPick({ ...without(draft, 'avatar'), avatarFace, avatarPhoto });
   const fromFile = (file: File | undefined) => {
     if (file) setCropping(file);
   };
@@ -300,91 +337,117 @@ function AvatarSheet({
       />
     </label>
   );
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 sm:items-center"
-      onClick={onClose}
-      role="presentation"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('Change picture')}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md animate-rise space-y-5 rounded-t-3xl bg-mist p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-3xl dark:bg-slate-800"
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-semibold tracking-tight">{t('Change picture')}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-10 px-2 text-[1.0625rem] text-emerald-strong dark:text-emerald"
-          >
-            {t('Cancel')}
-          </button>
-        </div>
-        <List title={t('Photo')}>
-          {fileButton(t('Take a photo'), true)}
-          {fileButton(t('Choose from album'), false)}
-          {draft.avatarPhoto && (
-            <button
-              type="button"
-              onClick={() => onPick(without(draft, 'avatarPhoto'))}
-              className="min-h-12 w-full text-left text-[1.0625rem] text-[#a04438] dark:text-red-300"
-            >
-              {t('Remove photo')}
-            </button>
-          )}
-        </List>
-        <section aria-label={t('Or pick an icon')}>
-          <h3 className="mb-2 text-xs font-semibold tracking-[0.08em] text-emerald-strong uppercase dark:text-emerald">
-            {t('Or pick an icon')}
-          </h3>
-          <div className="flex flex-wrap gap-2.5">
-            <button
-              type="button"
-              aria-label={t('Use my initial')}
-              onClick={() => onPick(without(draft, 'avatar', 'avatarPhoto'))}
-              className="flex size-12 items-center justify-center rounded-full bg-emerald-50 text-xl font-semibold text-emerald-strong dark:bg-emerald/15 dark:text-emerald"
-            >
-              {avatarInitial(draft, email)}
-            </button>
-            {AVATARS.map((a) => (
+  if (making && draw)
+    return (
+      <FaceMaker
+        start={draft.avatarFace}
+        draw={draw}
+        onCancel={() => setMaking(false)}
+        onDone={pickFace}
+      />
+    );
+  return (
+    <>
+      <Sheet title={t('Change picture')} onClose={onClose}>
+        <div className="space-y-6">
+          {draw === false ? (
+            <div className={`${cardClass} py-6 text-center`}>
+              <Glyph name="person" className="mx-auto size-10 text-slate-400" />
+              <p role="alert" className="mt-2 font-semibold">
+                {navigator.onLine ? t('The app was updated') : t('No connection')}
+              </p>
+              <p className="mx-auto mt-1 max-w-[30ch] text-sm text-balance text-slate-600 dark:text-slate-300">
+                {navigator.onLine
+                  ? t('Refresh the page to see the avatars.')
+                  : t('The avatars appear once you are online again.')}
+              </p>
+              <Button className="mt-4" onClick={again}>
+                {navigator.onLine ? t('Refresh') : t('Try again')}
+              </Button>
+            </div>
+          ) : (
+            <>
               <button
-                key={a}
                 type="button"
-                aria-label={t('Avatar {a}', { a })}
-                aria-pressed={!draft.avatarPhoto && draft.avatar === a}
-                onClick={() => onPick({ ...without(draft, 'avatarPhoto'), avatar: a })}
-                className={`flex size-12 items-center justify-center rounded-full text-2xl transition ${!draft.avatarPhoto && draft.avatar === a ? 'bg-emerald-100 ring-2 ring-emerald-strong dark:bg-emerald/20 dark:ring-emerald' : 'bg-white ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-700 dark:ring-white/10'}`}
+                disabled={!draw}
+                onClick={() => setMaking(true)}
+                className={`${mintClass} flex w-full items-center gap-4 text-left`}
               >
-                {a}
+                <span className="size-16 shrink-0 overflow-hidden rounded-full bg-white/60 dark:bg-white/10">
+                  {draw && <img src={draw(draft.avatarFace ?? READY_FACES[2]!)} alt="" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[1.0625rem] font-semibold">
+                    {draft.avatarFace ? t('Change your avatar') : t('Make your avatar')}
+                  </span>
+                  <span className="block text-sm text-slate-600 dark:text-slate-300">
+                    {t('Skin, hair, eyes, glasses, headscarf, clothes')}
+                  </span>
+                </span>
+                <Glyph name="chevronRight" className="size-5 shrink-0 text-slate-400" />
               </button>
-            ))}
-          </div>
-        </section>
-      </div>
+              <section aria-label={t('Or pick one')}>
+                <h3 className={groupTitleClass}>{t('Or pick one')}</h3>
+                <div className={`${cardClass} grid grid-cols-4 justify-items-center gap-y-4`}>
+                  <button
+                    type="button"
+                    aria-label={t('Use my initial')}
+                    onClick={() => onPick(without(draft, 'avatar', 'avatarPhoto', 'avatarFace'))}
+                    className="flex size-14 items-center justify-center rounded-full bg-emerald-strong text-2xl font-semibold text-white"
+                  >
+                    {avatarInitial(draft, email)}
+                  </button>
+                  {READY_FACES.map((f, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      disabled={!draw}
+                      aria-label={t('Avatar {a}', { a: i + 1 })}
+                      onClick={() => draw && pickFace(f, draw(f))}
+                      className={`size-14 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-700 ${draw ? '' : 'animate-pulse'}`}
+                    >
+                      {draw && <img src={draw(f)} alt="" />}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            </>
+          )}
+          <List title={t('Photo')}>
+            {fileButton(t('Take a photo'), true)}
+            {fileButton(t('Choose from album'), false)}
+            {draw === false && (
+              <button
+                type="button"
+                onClick={() => onPick(without(draft, 'avatar', 'avatarPhoto', 'avatarFace'))}
+                className="min-h-12 w-full text-left text-[1.0625rem] text-emerald-strong dark:text-emerald"
+              >
+                {t('Use my initial')}
+              </button>
+            )}
+            {draft.avatarPhoto && !draft.avatarFace && (
+              <button
+                type="button"
+                onClick={() => onPick(without(draft, 'avatarPhoto'))}
+                className="min-h-12 w-full text-left text-[1.0625rem] text-[#c4001a] dark:text-[#ff7b74]"
+              >
+                {t('Remove photo')}
+              </button>
+            )}
+          </List>
+        </div>
+      </Sheet>
       {cropping && (
         <AvatarCropper
           file={cropping}
           onCancel={() => setCropping(null)}
           onDone={(avatarPhoto) => {
             setCropping(null);
-            onPick({ ...draft, avatarPhoto });
+            onPick({ ...without(draft, 'avatarFace'), avatarPhoto });
           }}
         />
       )}
-    </div>,
-    document.body,
-  );
-}
-
-function BackToMe() {
-  return (
-    <Link to="/me" className={backButtonClass}>
-      <BackArrow />
-      {t('Me')}
-    </Link>
+    </>
   );
 }
 
@@ -392,20 +455,23 @@ export function Me({ mode = 'home' }: { mode?: Mode }) {
   const s = useAppState();
   const toast = useToast();
   const navigate = useNavigate();
+  // After saving, back to where this page was opened: Settings, Today or Progress.
+  const leave = useGoBack('/me');
   const theme = useTheme();
   const lang = useLang();
-  const today = useMemo(() => localToday(), []);
+  const today = useToday();
   const profile = s.profile;
   const [draft, setDraft] = useState<Profile | null>(profile);
   const [heightText, setHeightText] = useState(String(profile?.heightCm ?? ''));
-  const [targetText, setTargetText] = useState(
-    profile?.targetWeightKg !== undefined ? String(profile.targetWeightKg) : '',
-  );
   const [confirming, setConfirming] = useState(false);
   const [picking, setPicking] = useState(false);
   const [danger, setDanger] = useState<'records' | 'account' | 'device' | null>(null);
   const [deleteWord, setDeleteWord] = useState('');
   const [busy, setBusy] = useState(false);
+  const [weighing, setWeighing] = useState(false);
+  const [aiming, setAiming] = useState(false);
+  const [dating, setDating] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const auth = useAuth();
   const sync = useSync();
@@ -413,10 +479,18 @@ export function Me({ mode = 'home' }: { mode?: Mode }) {
   const signedIn = auth.status === 'signedIn';
   const email = signedIn ? (auth.user.email ?? '') : '';
 
-  const weight = latestWeight(s.weights)?.weightKg ?? 0;
   const target = targetOn(s.targets, today);
+  // With every weigh-in deleted, the weight behind the current plan still counts.
+  const weight = latestWeight(s.weights)?.weightKg ?? target?.weightKg ?? 0;
   const set = <K extends keyof Profile>(k: K, v: Profile[K]) => setDraft({ ...draft, [k]: v });
-  // The profile as it would be saved: typed height and target weight applied, empty
+  // After a change of goal the old target weight may lie on the wrong side of today's weight.
+  const goalKg = profile.targetWeightKg;
+  const goalKgMisfits =
+    goalKg !== undefined &&
+    draft.goal !== profile.goal &&
+    draft.goal !== 'maintain' &&
+    (draft.goal === 'fat_loss' ? goalKg >= weight : goalKg <= weight);
+  // The profile as it would be saved: typed height applied, empty
   // optional texts removed (exactOptionalPropertyTypes: no undefined values).
   const candidate: Profile = (() => {
     const rest: Profile = { ...draft };
@@ -426,16 +500,19 @@ export function Me({ mode = 'home' }: { mode?: Mode }) {
     return {
       ...rest,
       heightCm: Number(heightText),
-      ...(targetText.trim() !== '' &&
-        draft.goal !== 'maintain' && {
-          targetWeightKg: Number(targetText),
-        }),
+      ...(goalKg !== undefined &&
+        draft.goal !== 'maintain' &&
+        !goalKgMisfits && { targetWeightKg: goalKg }),
       ...(nickname && { nickname }),
     };
   })();
   // Fields managed elsewhere (display toggle, dates) do not count as an edit.
   const comparable = (p: Profile) =>
-    JSON.stringify({ ...p, hideNumbers: false, goalStartDate: '', consentedAt: '' });
+    JSON.stringify(
+      Object.entries({ ...p, hideNumbers: false, goalStartDate: '', consentedAt: '' }).sort(
+        ([a], [b]) => a.localeCompare(b),
+      ),
+    );
   const changed = comparable(candidate) !== comparable(profile);
   // Name, avatar and target weight do not change the calorie target.
   const forTarget = (p: Profile) => {
@@ -443,9 +520,11 @@ export function Me({ mode = 'home' }: { mode?: Mode }) {
     delete rest.nickname;
     delete rest.avatar;
     delete rest.avatarPhoto;
+    delete rest.avatarFace;
     delete rest.language;
     delete rest.targetWeightKg;
     delete rest.waterActivity;
+    delete rest.waterMl;
     return comparable(rest);
   };
   const targetChanges = forTarget(candidate) !== forTarget(profile);
@@ -453,7 +532,10 @@ export function Me({ mode = 'home' }: { mode?: Mode }) {
   let preview: ReturnType<typeof planFor> | null = null;
   let invalid: string | null = null;
   try {
-    preview = planFor(candidate, weight, today);
+    // A goal weight and goal that stay as they were are not judged again.
+    const sameGoal =
+      candidate.targetWeightKg === profile.targetWeightKg && candidate.goal === profile.goal;
+    preview = (sameGoal ? planForSaved : planFor)(candidate, weight, today);
   } catch (e) {
     if (e instanceof EngineInputError) invalid = e.field;
     else throw e;
@@ -466,7 +548,7 @@ export function Me({ mode = 'home' }: { mode?: Mode }) {
         updateProfileDetails(x, { ...candidate, goalStartDate: profile.goalStartDate }),
       );
       toast({ text: t('Saved') });
-      navigate('/me');
+      leave();
       return;
     }
     const next: Profile = {
@@ -493,40 +575,52 @@ export function Me({ mode = 'home' }: { mode?: Mode }) {
         v1: fmtInt(preview.plan.caloriesKcal),
       }),
     });
-    navigate('/me');
+    leave();
+  };
+
+  /** The new answers with the target the person typed in. */
+  const saveDetails = () => {
+    update((x) => updateProfileDetails(x, { ...candidate, goalStartDate: profile.goalStartDate }));
+    toast({ text: t('Saved. Your own target stays as it is.') });
+    leave();
   };
 
   const keepPlan = () => {
     setDraft(profile);
     setHeightText(String(profile.heightCm));
-    setTargetText(profile.targetWeightKg !== undefined ? String(profile.targetWeightKg) : '');
     setConfirming(false);
     toast({ text: t('Kept your current plan. Nothing changed.') });
-    navigate('/me');
+    leave();
   };
 
-  const saveBar = (label: string) => (
+  // The button stays in reach at the bottom of a long form, above the menu on phones.
+  const saveBar = (
     <>
-      {changed && preview && !preview.ok && (
-        <Notice tone="warn" title={rejectMessage(preview.reason).title}>
-          {rejectMessage(preview.reason).body}
-        </Notice>
-      )}
-      {confirming && changed && targetChanges && preview?.ok && target ? (
-        <TargetCompare
-          before={target}
-          after={{ caloriesKcal: preview.plan.caloriesKcal, ...preview.plan.macros }}
-          onConfirm={save}
-          onKeep={keepPlan}
-        />
-      ) : (
+      <div className="sticky bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-20 -mx-4 space-y-3 bg-mist px-4 py-3 sm:-mx-6 sm:px-6 lg:bottom-0 lg:mx-0 lg:px-0">
+        {changed && preview && !preview.ok && (
+          <Notice tone="warn" title={rejectMessage(preview.reason).title}>
+            {rejectMessage(preview.reason).body}
+          </Notice>
+        )}
         <Button
           className="min-h-12 w-full text-base"
           disabled={!changed || !preview?.ok}
           onClick={() => (targetChanges && target ? setConfirming(true) : save())}
         >
-          {changed && targetChanges && target ? t('Preview new daily target') : label}
+          {t('Save changes')}
         </Button>
+      </div>
+      {confirming && preview?.ok && target && (
+        <Confirm title={t('Update daily target?')} onClose={() => setConfirming(false)}>
+          <TargetCompare
+            asked
+            before={target}
+            after={{ caloriesKcal: preview.plan.caloriesKcal, ...preview.plan.macros }}
+            own={target.manual === true}
+            onConfirm={save}
+            onKeep={target.manual ? saveDetails : keepPlan}
+          />
+        </Confirm>
       )}
     </>
   );
@@ -549,82 +643,134 @@ export function Me({ mode = 'home' }: { mode?: Mode }) {
     setError(null);
   };
 
-  // Delete-account confirmation in Me → Delete data.
-  const deleteAccountPanel = (
-    <Notice tone="warn" title={t('Permanently delete your account?')}>
-      {t(
-        "Your login email, password, all food and weight logs in the cloud, plan and settings will be permanently deleted and can't be recovered. Download your data first if you want a copy (Me → Privacy & data).",
-      )}
-      <Field label={t('Type DELETE to confirm')}>
-        {(p) => (
-          <input
-            {...p}
-            value={deleteWord}
-            onChange={(e) => setDeleteWord(e.target.value)}
-            className={inputClass}
-            autoComplete="off"
-          />
-        )}
-      </Field>
-      {error && (
-        <p role="alert" className="mt-2 font-semibold text-red-700 dark:text-red-400">
-          {error}
-        </p>
-      )}
-      <div className="mt-3 flex gap-2">
-        <Button
-          variant="danger"
-          disabled={busy || deleteWord.trim() !== 'DELETE'}
-          onClick={() => void run(deleteAccount, () => navigate('/welcome', { replace: true }))}
-        >
-          {busy ? t('Deleting…') : t('Delete account forever')}
-        </Button>
-        <Button variant="secondary" disabled={busy} onClick={closeDanger}>
-          {t('Cancel')}
-        </Button>
-      </div>
-    </Notice>
+  const account = email || t('your account');
+  // What the questions in Privacy & data are about, by name and number.
+  const count = (n: number, one: string, many: string) =>
+    n ? [t(n === 1 ? one : many, { n })] : [];
+  const logs =
+    [
+      ...count(s.meals.length, '{n} food log', '{n} food logs'),
+      ...count(s.weights.length, '{n} weigh-in', '{n} weigh-ins'),
+    ].join(t(' and ')) || t('all food and weight logs');
+  const copyFirst = (
+    <p className="mt-2">
+      <Link to="/me/report" className="text-emerald-strong hover:underline dark:text-emerald">
+        {t('Download your data first')}
+      </Link>
+      {gap()}
+      {t('if you want a copy.')}
+    </p>
   );
+  const dangerAsk =
+    danger === 'records' ? (
+      <Confirm
+        title={t('Delete all logs?')}
+        action={t('Delete logs')}
+        busyLabel={t('Deleting…')}
+        busy={busy}
+        error={error}
+        onClose={closeDanger}
+        onAction={() =>
+          void run(deleteHealthRecords, () => {
+            closeDanger();
+            toast({ text: t('All logs deleted') });
+          })
+        }
+      >
+        <p>
+          {tn(
+            signedIn
+              ? "This will permanently delete {what} from your account and this device. This can't be undone. Your profile and plan stay."
+              : "This will permanently delete {what} from this device. This can't be undone. Your profile and plan stay.",
+            { what: <Named>{logs}</Named> },
+          )}
+        </p>
+        {copyFirst}
+      </Confirm>
+    ) : danger === 'device' ? (
+      <Confirm
+        title={t('Delete everything on this device?')}
+        action={t('Delete everything')}
+        onClose={closeDanger}
+        onAction={() => {
+          replaceState(emptyState);
+          navigate('/welcome', { replace: true });
+        }}
+      >
+        <p>
+          {tn(
+            "This will permanently delete {what}, your profile and your plan. This can't be undone, and you start again from the welcome page.",
+            { what: <Named>{logs}</Named> },
+          )}
+        </p>
+        {copyFirst}
+      </Confirm>
+    ) : danger === 'account' ? (
+      <Confirm
+        title={t('Delete account?')}
+        action={t('Delete account')}
+        busyLabel={t('Deleting…')}
+        busy={busy}
+        disabled={!['DELETE', t('DELETE')].includes(deleteWord.trim())}
+        error={error}
+        onClose={closeDanger}
+        onAction={() => void run(deleteAccount, () => navigate('/welcome', { replace: true }))}
+      >
+        <p>
+          {tn(
+            "This will permanently delete {what} with all logs, your plan and your settings. This can't be undone.",
+            { what: <Named>{account}</Named> },
+          )}
+        </p>
+        {copyFirst}
+        <div className="mt-4">
+          <Field label={t('Type DELETE to confirm')}>
+            {(p) => (
+              <input
+                {...p}
+                value={deleteWord}
+                onChange={(e) => setDeleteWord(e.target.value)}
+                className={inputClass}
+                autoComplete="off"
+              />
+            )}
+          </Field>
+        </div>
+      </Confirm>
+    ) : null;
 
   if (mode === 'profile') {
     return (
-      <div className="space-y-8">
-        <div>
-          <BackToMe />
-          <PageTitle sub={t('Your name, picture and account.')}>{t('Profile & account')}</PageTitle>
-        </div>
+      <div className="space-y-7">
+        <PageTitle back={<BackButton fallback="/me" />}>{t('Edit profile')}</PageTitle>
 
         <div className="flex flex-col items-center gap-2">
           <button
             type="button"
             onClick={() => setPicking(true)}
             aria-label={t('Change picture')}
-            className="rounded-full transition hover:opacity-90 active:scale-95"
+            className="press rounded-full"
           >
             <Avatar profile={draft} email={email} className="size-24 text-5xl" />
           </button>
           <button
             type="button"
             onClick={() => setPicking(true)}
-            className="min-h-9 text-sm font-medium text-emerald-strong dark:text-emerald"
+            className="press min-h-11 text-sm font-medium text-emerald-strong dark:text-emerald"
           >
             {t('Change picture')}
           </button>
         </div>
 
-        <div>
-          <label htmlFor="nickname" className="text-sm text-slate-500 dark:text-slate-400">
-            {t('Nickname')}
-          </label>
-          <input
-            id="nickname"
+        <List>
+          <InputRow
+            label={t('Nickname')}
             maxLength={20}
             placeholder={t('What should we call you?')}
             value={draft.nickname ?? ''}
             onChange={(e) => setDraft({ ...draft, nickname: e.target.value })}
-            className="mt-1 block min-h-12 w-full rounded-[14px] bg-white px-4 text-[1.125rem] font-semibold ring-1 ring-slate-200 placeholder:text-base placeholder:font-normal placeholder:text-slate-400 focus:ring-2 focus:ring-emerald focus:outline-none dark:bg-slate-800 dark:ring-slate-600"
           />
-        </div>
+        </List>
 
         {picking && (
           <AvatarSheet
@@ -638,128 +784,28 @@ export function Me({ mode = 'home' }: { mode?: Mode }) {
           />
         )}
 
-        {saveBar(t('Save profile'))}
-
-        {!signedIn && (
-          <List
-            title={t('Account')}
-            footer={t(
-              'Without an account your data is only on this device. Sign up to back it up and use it on any phone.',
-            )}
-          >
-            <Link to="/signup" className={linkRowClass}>
-              <LinkRowContent
-                label={
-                  <span className="text-emerald-strong dark:text-emerald">{t('Sign up')}</span>
-                }
-              />
-            </Link>
-            <Link to="/login" className={linkRowClass}>
-              <LinkRowContent label={t('Log in')} />
-            </Link>
-          </List>
-        )}
-      </div>
-    );
-  }
-
-  if (mode === 'body') {
-    return (
-      <div className="space-y-4">
-        <BackToMe />
-        <PageTitle sub={t('Used to work out your daily calorie target.')}>
-          {t('Body details')}
-        </PageTitle>
-        <Card className="space-y-6">
-          <ChoiceCards
-            label={t('Formula')}
-            hint={t('The calorie formula has a male and a female version; neutral is the average.')}
-            columns={3}
-            value={draft.formulaSex}
-            options={[
-              { value: 'male', label: t('Male'), icon: '♂️' },
-              { value: 'female', label: t('Female'), icon: '♀️' },
-              { value: 'neutral', label: t('Neutral'), icon: '⚧️', sub: t('average') },
-            ]}
-            onChange={(v) => set('formulaSex', v as FormulaSex)}
-          />
-          <div>
-            <label htmlFor="birth-date" className="text-[1.0625rem] font-semibold">
-              {t('Date of birth')}
-            </label>
-            <input
-              id="birth-date"
-              type="date"
-              max={today}
-              value={draft.birthDate}
-              onChange={(e) => set('birthDate', e.target.value)}
-              className="mt-2 block min-h-14 w-full rounded-[16px] bg-white px-4 text-[1.25rem] font-semibold ring-1 ring-slate-200 focus:ring-2 focus:ring-emerald focus:outline-none dark:bg-slate-800 dark:ring-slate-600"
-            />
-            {invalid === 'birthDate' && (
-              <p className="mt-1 text-sm text-[#ff3b30]">{fieldMessage('birthDate')}</p>
-            )}
-          </div>
-          <Stepper
-            label={t('Height')}
-            unit="cm"
-            step={1}
-            fallback={profile.heightCm}
-            value={heightText}
-            onChange={setHeightText}
-            error={invalid === 'heightCm' ? fieldMessage('heightCm') : null}
-          />
-          {draft.goal !== 'maintain' && (
-            <Stepper
-              label={t('Target weight')}
-              hint={t(
-                "Optional. Only used to show your progress; it doesn't change your daily calories.",
-              )}
-              unit="kg"
-              step={0.5}
-              fallback={weight || 60}
-              placeholder={t('Not set')}
-              value={targetText}
-              onChange={setTargetText}
-              error={
-                invalid === 'targetWeightKg'
-                  ? draft.goal === 'fat_loss'
-                    ? t('Must be below your current weight')
-                    : t('Must be above your current weight')
-                  : null
-              }
-            />
-          )}
-          <Link
-            to="/progress#weights"
-            className="flex items-center justify-between rounded-[16px] bg-emerald-50 px-4 py-3 dark:bg-emerald/15"
-          >
-            <span>
-              <span className="block text-xs text-slate-500 dark:text-slate-400">
-                {t('Current weight')}
-              </span>
-              <span className="text-[1.25rem] font-bold">
-                {profile.hideNumbers ? t('Hidden') : t('{v1} kg', { v1: fmt1(weight) })}
-              </span>
-            </span>
-            <span className="text-sm font-semibold text-emerald-strong dark:text-emerald">
-              {t('Log weight ›')}
-            </span>
-          </Link>
-        </Card>
-        {saveBar(t('Save'))}
+        {saveBar}
       </div>
     );
   }
 
   if (mode === 'plan') {
+    const rates = RATE_OPTIONS[draft.goal];
+    const fieldError = (field: string) =>
+      invalid === field && (
+        <p className="mt-1 text-sm text-[#c4001a] dark:text-[#ff7b74]">{fieldMessage(field)}</p>
+      );
     return (
-      <div className="space-y-4">
-        <BackToMe />
-        <PageTitle sub={t("You'll see old and new targets side by side before anything changes.")}>
+      <div className="space-y-7">
+        <PageTitle
+          back={<BackButton fallback="/me" />}
+          sub={t('Your daily calorie target is worked out from these answers.')}
+        >
           {t('Goal & lifestyle')}
         </PageTitle>
-        <Card className="space-y-6">
-          <ChoiceCards
+        <section>
+          <h2 className={formTitleClass}>{t('Your goal')}</h2>
+          <Choices
             label={t('Your goal')}
             value={draft.goal}
             options={[
@@ -767,98 +813,177 @@ export function Me({ mode = 'home' }: { mode?: Mode }) {
                 value: 'fat_loss',
                 label: t('Lose fat'),
                 sub: t('Eat a little less than you burn'),
-                icon: '🔥',
               },
-              {
-                value: 'maintain',
-                label: t('Maintain'),
-                sub: t('Keep your weight steady'),
-                icon: '⚖️',
-              },
+              { value: 'maintain', label: t('Maintain'), sub: t('Keep your weight steady') },
               {
                 value: 'muscle_gain',
                 label: t('Build muscle'),
                 sub: t('More protein, a small surplus'),
-                icon: '💪',
               },
               {
                 value: 'weight_gain',
                 label: t('Gain weight'),
                 sub: t('Eat a little more than you burn'),
-                icon: '📈',
               },
             ]}
-            onChange={(g) =>
+            onPick={(g) =>
               setDraft({ ...draft, goal: g, ratePctPerWeek: RATE_PCT_PER_WEEK[g].default })
             }
           />
-          {draft.goal !== 'maintain' && (
-            <ChoiceCards
+          {goalKgMisfits && (
+            <div className="mt-3">
+              <Notice>
+                {t(
+                  'Your target weight does not fit this goal, so it is removed when you save. You can set a new one on the Me page.',
+                )}
+              </Notice>
+            </div>
+          )}
+        </section>
+
+        {draft.goal !== 'maintain' && (
+          <section>
+            <h2 className={formTitleClass}>{t('Pace')}</h2>
+            <Segmented
+              strong
               label={t('Pace')}
-              hint={t('A slower pace is easier to keep up and helps you keep muscle.')}
               value={String(draft.ratePctPerWeek)}
-              options={RATE_OPTIONS[draft.goal].map((r) => ({
-                value: String(r),
-                label:
-                  r === RATE_PCT_PER_WEEK[draft.goal].default
-                    ? t('{r}% · recommended', { r })
-                    : t('{r}% a week', { r }),
-                sub: weight
-                  ? t('about {v1} kg a week', { v1: ((r / 100) * weight).toFixed(2) })
-                  : t('of body weight a week'),
-              }))}
+              options={rates.map((r) => ({ value: String(r), label: PACE_LABELS[r]! }))}
               onChange={(v) => set('ratePctPerWeek', Number(v))}
             />
-          )}
-        </Card>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+              {weight && !profile.hideNumbers
+                ? t('About {kg} kg a week ({r}% of your weight).', {
+                    kg: ((draft.ratePctPerWeek / 100) * weight).toFixed(2),
+                    r: draft.ratePctPerWeek,
+                  })
+                : t('{r}% of your weight a week.', { r: draft.ratePctPerWeek })}
+              {gap()}
+              {draft.ratePctPerWeek === RATE_PCT_PER_WEEK[draft.goal].default
+                ? t('Recommended for most people.')
+                : t('A slower pace is easier to keep up and helps you keep muscle.')}
+            </p>
+          </section>
+        )}
 
-        <Card>
-          <ChoiceCards
+        <section>
+          <h2 className={formTitleClass}>{t('How active are you?')}</h2>
+          <Choices
             label={t('How active are you?')}
-            hint={t('Count your job and exercise together.')}
-            columns={1}
             value={draft.activityLevel}
             options={(Object.keys(ACTIVITY_LABELS) as ActivityLevel[]).map((a) => ({
               value: a,
               label: ACTIVITY_LABELS[a].name,
               sub: ACTIVITY_LABELS[a].hint,
-              icon: { sedentary: '🪑', light: '🚶', moderate: '🚴', very: '🏃', extra: '🏋️' }[a],
             }))}
-            onChange={(v) => set('activityLevel', v)}
+            onPick={(v) => set('activityLevel', v)}
           />
-        </Card>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            {t('Count your job and exercise together.')}
+          </p>
+        </section>
+        <section>
+          <h2 className={formTitleClass}>{t('Body details')}</h2>
+          <Segmented<FormulaSex>
+            strong
+            label={t('Sex')}
+            value={draft.formulaSex}
+            options={[
+              { value: 'male', label: t('Male') },
+              { value: 'female', label: t('Female') },
+              { value: 'neutral', label: t('Prefer not to say') },
+            ]}
+            onChange={(v) => set('formulaSex', v)}
+          />
+          <p className="mt-2 mb-3 text-sm text-slate-600 dark:text-slate-300">
+            {t(
+              'Only for the calorie estimate. If you prefer not to say, we use the average of the male and female formulas.',
+            )}
+          </p>
+          <div className={rowsClass}>
+            <div>
+              <button
+                type="button"
+                aria-expanded={dating}
+                onClick={() => setDating((v) => !v)}
+                className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-[1.0625rem]"
+              >
+                {t('Date of birth')}
+                <span className="flex items-center gap-1.5 text-emerald-strong dark:text-emerald">
+                  {longDate(draft.birthDate)}
+                  <Glyph name="calendar" className="size-5" />
+                </span>
+              </button>
+              {dating && (
+                <div className="animate-fade pb-4">
+                  <MonthCalendar
+                    value={draft.birthDate}
+                    max={today}
+                    oldest={Number(today.slice(0, 4)) - INPUT_LIMITS.age.max}
+                    onPick={(v) => {
+                      set('birthDate', v);
+                      setDating(false);
+                    }}
+                  />
+                </div>
+              )}
+              {fieldError('birthDate')}
+            </div>
+            <Stepper
+              label={t('Height')}
+              unit="cm"
+              step={1}
+              fallback={profile.heightCm}
+              value={heightText}
+              onChange={setHeightText}
+              error={invalid === 'heightCm' ? fieldMessage('heightCm') : null}
+            />
+            <button
+              type="button"
+              onClick={() => setWeighing(true)}
+              className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-[1.0625rem] hover:opacity-60"
+            >
+              <span>{t('Current weight')}</span>
+              <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                {profile.hideNumbers ? t('Hidden') : t('{v1} kg', { v1: fmt1(weight) })}
+                <Glyph name="chevronRight" className="size-4 text-slate-400" />
+              </span>
+            </button>
+          </div>
+        </section>
 
-        <Card className="space-y-6">
-          <CheckCards
-            label={t('Health')}
-            hint={t('Only used to keep our advice safe for you. Tick any that apply.')}
-            columns={1}
+        <section>
+          <h2 className={formTitleClass}>{t('Health conditions (optional)')}</h2>
+          <CheckList
+            label={t('Health conditions (optional)')}
+            hidden
+            hint={t(
+              'Some conditions need a different calorie or protein target, so we ask only for that. Your answers are kept with your own records, and only you can see them.',
+            )}
             options={[
               {
                 key: 'pregnantOrLactating',
                 label: t('Pregnant or breastfeeding'),
-                icon: '🤰',
                 checked: draft.screening.pregnantOrLactating,
               },
               {
                 key: 'eatingDisorderHistory',
                 label: t('Eating disorder'),
                 sub: t('diagnosed or in treatment'),
-                icon: '💭',
                 checked: draft.screening.eatingDisorderHistory,
               },
               {
                 key: 'kidneyDisease',
                 label: t('Kidney disease'),
-                icon: '🩺',
                 checked: draft.screening.kidneyDisease,
               },
             ]}
             onToggle={(k, v) => set('screening', { ...draft.screening, [k]: v })}
           />
-        </Card>
+        </section>
 
-        {saveBar(t('Save'))}
+        {saveBar}
+        {weighing && <WeighInSheet onClose={() => setWeighing(false)} />}
       </div>
     );
   }
@@ -866,6 +991,7 @@ export function Me({ mode = 'home' }: { mode?: Mode }) {
   if (mode === 'targets') {
     return (
       <TargetsPage
+        back={<BackButton fallback="/me" />}
         profile={profile}
         target={target}
         targets={s.targets}
@@ -875,633 +1001,339 @@ export function Me({ mode = 'home' }: { mode?: Mode }) {
     );
   }
 
+  if (mode === 'weights')
+    return <WeightsPage s={s} today={today} back={<BackButton fallback="/me" />} />;
+
+  if (mode === 'reminders') {
+    return (
+      <div className="space-y-7">
+        <PageTitle back={<BackButton fallback="/me" />}>{t('Reminders')}</PageTitle>
+        <RemindersCard />
+      </div>
+    );
+  }
+
+  if (mode === 'data') {
+    return (
+      <div className="space-y-7">
+        <PageTitle back={<BackButton fallback="/me" />}>{t('Privacy & data')}</PageTitle>
+        <List
+          title={t('Your data')}
+          footer={
+            signedIn
+              ? [
+                  t(
+                    'Your data is in your account (servers in Singapore) and on this device. Only you can see it.',
+                  ),
+                  SYNC_TEXT[sync.status],
+                ].join(' ')
+              : isPersistent()
+                ? t(
+                    "Your data is only on this device. Sign up so you don't lose it if you change phones.",
+                  )
+                : t("This browser can't save data (maybe private browsing).")
+          }
+        >
+          <Row to="/me/report" title={t('Download my data')} value="PDF" />
+        </List>
+        <List title={t('Delete data')}>
+          <button
+            type="button"
+            aria-label={t('Delete all health records')}
+            className={rowButtonClass}
+            onClick={() => {
+              closeDanger();
+              setDanger('records');
+            }}
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-[1.0625rem] text-[#c4001a] dark:text-[#ff7b74]">
+                {t('Delete all my logs')}
+              </span>
+              <span className="block text-sm text-slate-500 dark:text-slate-400">
+                {t('Removes your food and weight logs. Your account, profile and plan stay.')}
+              </span>
+            </span>
+          </button>
+          {!signedIn && (
+            <button
+              type="button"
+              className={rowButtonClass}
+              onClick={() => {
+                closeDanger();
+                setDanger('device');
+              }}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-[1.0625rem] text-[#c4001a] dark:text-[#ff7b74]">
+                  {t('Delete everything on this device')}
+                </span>
+                <span className="block text-sm text-slate-500 dark:text-slate-400">
+                  {t('Removes everything saved on this device, and you start over.')}
+                </span>
+              </span>
+            </button>
+          )}
+          {signedIn && (
+            <button
+              type="button"
+              className={rowButtonClass}
+              onClick={() => {
+                closeDanger();
+                setDanger('account');
+              }}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-[1.0625rem] text-[#c4001a] dark:text-[#ff7b74]">
+                  {t('Delete account')}
+                </span>
+                <span className="block text-sm text-slate-500 dark:text-slate-400">
+                  {t("Removes your account, login and all your data. This can't be undone.")}
+                </span>
+              </span>
+            </button>
+          )}
+        </List>
+        {dangerAsk}
+      </div>
+    );
+  }
+
+  if (mode === 'help') {
+    return (
+      <div className="space-y-7">
+        <PageTitle back={<BackButton fallback="/me" />}>{t('Help & support')}</PageTitle>
+        <FaqGroups />
+        <List title={t('Read more')}>
+          <Row to="/how-we-calculate" title={t('How we calculate')} />
+          <Row to="/legal/disclaimer" title={t('Health disclaimer')} />
+        </List>
+      </div>
+    );
+  }
+
+  if (mode === 'about') {
+    return (
+      <div className="space-y-7">
+        <PageTitle back={<BackButton fallback="/me" />}>{t('About EatHealthee')}</PageTitle>
+        <div className="flex flex-col items-center gap-1 py-4 text-center">
+          <Logo className="size-20" />
+          <p className="mt-3 text-[1.375rem] leading-tight font-bold">{t('EatHealthee')}</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {t('Version {v}', { v: __APP_VERSION__ })}
+          </p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">© 2026 EatHealthee</p>
+        </div>
+        <List>
+          <Row to="/legal/credits" title={t('Data sources')} />
+        </List>
+        {!DEMO && (
+          <List
+            footer={t(
+              'Shows the app filled with invented records in this tab. Your own records are not touched.',
+            )}
+          >
+            <button
+              type="button"
+              onClick={enterDemo}
+              className="flex min-h-12 w-full items-center text-left text-[1.0625rem] text-emerald-strong dark:text-emerald"
+            >
+              {t('Look at the sample account')}
+            </button>
+          </List>
+        )}
+      </div>
+    );
+  }
+
   const hide = profile.hideNumbers;
+  const googleOnly = signedIn && String(auth.user.app_metadata?.providers ?? '') === 'google';
+
+  const logoutAsk = leaving && (
+    <Confirm
+      title={t('Log out of your account?')}
+      action={t('Log out')}
+      busyLabel={t('Logging out…')}
+      busy={busy}
+      onClose={() => setLeaving(false)}
+      onAction={async () => {
+        setBusy(true);
+        const problem = await signOut();
+        if (!problem) return navigate('/welcome', { replace: true });
+        setBusy(false);
+        setLeaving(false);
+        toast({ text: problem });
+      }}
+    />
+  );
 
   return (
-    <div className="space-y-8">
-      <PageTitle sub={t('Manage your health plan and app settings.')}>{t('Me')}</PageTitle>
+    <div className="space-y-7">
+      <PageTitle>{t('Me')}</PageTitle>
 
-      <section>
+      <div>
         <Link
           to="/me/profile"
           aria-label={t('Edit profile')}
-          className="flex items-center gap-4 py-2 transition hover:opacity-80"
+          className="flex items-center gap-4 transition-opacity hover:opacity-70 active:opacity-40"
         >
-          <Avatar profile={profile} email={email} className="size-16 text-3xl" />
+          <Avatar profile={profile} email={email} className="size-20 text-4xl" />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[1.375rem] leading-tight font-semibold">
+            <span className="block truncate text-[1.25rem] leading-tight font-semibold">
               {profile.nickname ?? (signedIn ? t('No nickname yet') : t('Guest'))}
             </span>
-            <span className="block truncate text-sm text-slate-500 dark:text-slate-400">
+            <span className="mt-1 block truncate text-sm text-slate-600 dark:text-slate-300">
               {signedIn ? email : t('Not logged in')}
             </span>
-            <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">
-              {GOAL_LABELS[profile.goal]}
-              {target && !hide && t(' · {v1} kcal a day', { v1: fmtInt(target.caloriesKcal) })}
+            <span className="mt-1 block text-sm font-medium text-emerald-strong dark:text-emerald">
+              {t('Edit profile')}
             </span>
           </span>
-          <span aria-hidden="true" className="text-xl text-slate-400 dark:text-slate-500">
-            ›
-          </span>
+          <Glyph name="chevronRight" className="size-4 shrink-0 text-slate-400" />
         </Link>
-        {signedIn && SYNC_TEXT[sync.status] && (
-          <p className="pt-2 text-sm text-slate-500 dark:text-slate-400">
+        {/* Only when something is wrong. */}
+        {signedIn && (sync.status === 'offline' || sync.status === 'error') && (
+          <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
             {SYNC_TEXT[sync.status]}
           </p>
         )}
         {!signedIn && (
-          <div className="flex gap-2 pt-3">
-            <Link
-              to="/signup"
-              className="inline-flex min-h-11 flex-1 items-center justify-center rounded-[14px] bg-emerald-strong px-4 text-[0.9375rem] font-semibold text-white dark:bg-emerald dark:text-black"
-            >
-              {t('Sign up')}
-            </Link>
-            <Link
-              to="/login"
-              className="inline-flex min-h-11 flex-1 items-center justify-center rounded-[14px] bg-[#767680]/[0.12] px-4 text-[0.9375rem] font-semibold text-emerald-strong dark:bg-[#767680]/[0.24] dark:text-emerald"
-            >
-              {t('Log in')}
-            </Link>
+          <div className="mt-4">
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              {t(
+                "Your data is only on this device. Sign up so you don't lose it if you change phones.",
+              )}
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2.5">
+              <Link to="/signup" className={`${pillClass} bg-action text-white`}>
+                {t('Sign up')}
+              </Link>
+              <Link
+                to="/login"
+                className={`${pillClass} bg-slate-100 text-emerald-strong dark:bg-slate-700 dark:text-emerald`}
+              >
+                {t('Log in')}
+              </Link>
+            </div>
           </div>
         )}
+      </div>
+
+      <section aria-label={t('My goals')} className={mintClass}>
+        <h2 className="text-[1.0625rem] font-semibold">{t('My goals')}</h2>
+        <div className="mt-2 grid grid-cols-2 divide-x divide-slate-300/70 dark:divide-white/15">
+          <Link to="/me/targets" state={{ from: '/me' }} className={goalClass}>
+            <GoalFigure
+              label={t('Daily calories')}
+              value={!hide && target ? t('{n} kcal', { n: fmtInt(target.caloriesKcal) }) : null}
+            />
+          </Link>
+          {profile.goal !== 'maintain' && (
+            <button type="button" onClick={() => setAiming(true)} className={goalClass}>
+              <GoalFigure
+                label={t('Target weight')}
+                value={
+                  hide
+                    ? null
+                    : profile.targetWeightKg !== undefined
+                      ? t('{v1} kg', { v1: fmt1(profile.targetWeightKg) })
+                      : t('Not set')
+                }
+              />
+            </button>
+          )}
+        </div>
+        <Link to="/me/plan" className={`${textLinkClass} mt-1 -mb-2 gap-1`}>
+          {t('Edit goals')}
+          <Glyph name="chevronRight" className="size-4" />
+        </Link>
       </section>
 
-      <Group title={t('My health plan')}>
-        <ul>
-          <Row
-            to="/me/plan"
-            title={t('Goal & lifestyle')}
-            sub={`${GOAL_LABELS[profile.goal]}${profile.goal !== 'maintain' ? ` · ${t('{r}% a week', { r: profile.ratePctPerWeek })}` : ''} · ${ACTIVITY_LABELS[profile.activityLevel].name}`}
-          />
-          <Row
-            to="/me/body"
-            title={t('Body details')}
-            sub={t('Height {heightCm} cm · born {birthDate}{v3}', {
-              heightCm: profile.heightCm,
-              birthDate: profile.birthDate,
-              v3:
-                profile.targetWeightKg !== undefined && !hide
-                  ? ` · ${t('target {kg} kg', { kg: fmt1(profile.targetWeightKg) })}`
-                  : '',
-            })}
-          />
-          <Row
-            to="/me/targets"
-            title={t('Daily nutrition targets')}
-            sub={
-              target && !hide
-                ? t("{v1} kcal · protein {proteinG} g · how it's worked out", {
-                    v1: fmtInt(target.caloriesKcal),
-                    proteinG: target.proteinG,
-                  })
-                : t("How it's worked out, and history")
-            }
-          />
-          <Row
-            to="/progress#weights"
-            title={t('Weight log')}
-            sub={
-              hide
-                ? t('Add, edit or delete weigh-ins')
-                : weight
-                  ? t('Latest {v1} kg', { v1: fmt1(weight) })
-                  : t('No weigh-ins yet')
-            }
-          />
-        </ul>
-      </Group>
-
-      <RemindersCard />
-
+      <List title={t('My plan')}>
+        <Row
+          icon="target"
+          to="/me/plan"
+          title={t('Goal & lifestyle')}
+          value={GOAL_LABELS[profile.goal]}
+        />
+        <Row icon="fork" to="/me/targets" title={t('Daily nutrition targets')} />
+        <Row
+          icon="scale"
+          to="/me/weights"
+          title={t('Weight log')}
+          value={hide || !weight ? undefined : t('{v1} kg', { v1: fmt1(weight) })}
+        />
+      </List>
       <List
-        title={t('Appearance')}
+        title={t('Preferences')}
         footer={t(
-          'Hiding calories and weight helps if the numbers stress you out, or someone can see your screen. You still log as usual; the app shows your habits instead.',
+          'Hiding calories and weight helps if the numbers stress you out, or someone can see your screen. Your records are kept.',
         )}
       >
         {/* Each language is named in itself, so it can be found in either language. */}
-        <SelectRow<Lang>
+        <SegmentRow<Lang>
+          icon="globe"
           label={t('Language')}
           value={lang}
           options={[
             { value: 'en', label: 'English' },
-            { value: 'zh', label: '简体中文' },
+            { value: 'zh', label: '中文' },
           ]}
           onChange={(l) => {
             setLang(l);
             update((x) => setLanguage(x, l));
           }}
         />
-        <SelectRow<Theme>
-          label={t('Theme')}
+        <SegmentRow<Theme>
+          icon="moon"
+          label={t('Appearance')}
           value={theme}
           options={[
+            { value: 'system', label: t('System') },
             { value: 'light', label: t('Light') },
             { value: 'dark', label: t('Dark') },
-            { value: 'system', label: t('Auto (match phone)') },
           ]}
           onChange={setTheme}
         />
+        <Row
+          icon="bell"
+          to="/me/reminders"
+          title={t('Reminders')}
+          value={outdated(loadReminders()) ? t('Needs an update') : undefined}
+        />
         <ToggleRow
+          icon="eyeOff"
           label={t('Hide calories and weight')}
           checked={hide}
           onChange={(v) => update((x) => setHideNumbers(x, v))}
         />
       </List>
-
-      <Group title={t('Privacy & data')}>
-        <ul>
-          <Row
-            to="/me/report"
-            title={t('Download my data')}
-            sub={t('A clear report of your logs, saved as PDF')}
-          />
-        </ul>
-        <p className="py-3 text-sm text-slate-500 dark:text-slate-400">
-          {signedIn
-            ? t(
-                'Your data is in your account (servers in Singapore) and on this device. Only you can see it.',
-              )
-            : isPersistent()
-              ? t(
-                  "Your data is only on this device. Sign up so you don't lose it if you change phones.",
-                )
-              : t("This browser can't save data (maybe private browsing).")}
-        </p>
-      </Group>
-
-      <Group title={t('Help & info')}>
-        <ul>
-          <Row to="/how-we-calculate" title={t('How we calculate')} />
-          <Row to="/help/faq" title={t('FAQ')} />
-          <Row to="/legal/disclaimer" title={t('Health disclaimer')} />
-          <Row to="/legal/privacy" title={t('Privacy policy')} />
-          <Row to="/legal/credits" title={t('Data sources')} />
-        </ul>
-      </Group>
-
-      {signedIn && (
-        <List
-          title={t('Account')}
-          footer={t(
-            'Your logs are synced before logging out, so you can get them back on any device.',
-          )}
-        >
-          <div className="flex min-h-12 items-center justify-between gap-3 py-2">
-            <span className="text-[1.0625rem]">{t('Email')}</span>
-            <span className="truncate text-[1.0625rem] text-slate-500 dark:text-slate-400">
-              {email}
-            </span>
-          </div>
-          <Link to="/update-password" className={linkRowClass}>
-            <LinkRowContent label={t('Change password')} />
-          </Link>
+      <List title={t('Account')}>
+        {signedIn && !DEMO && !googleOnly && (
+          <Row icon="lock" to="/me/password" title={t('Change password')} />
+        )}
+        <Row icon="download" to="/me/data" title={t('Privacy & data')} />
+        {signedIn && (
           <button
             type="button"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              await signOut();
-              navigate('/welcome', { replace: true });
-            }}
-            className="min-h-12 w-full text-left text-[1.0625rem] text-emerald-strong disabled:opacity-50 dark:text-emerald"
+            onClick={() => setLeaving(true)}
+            className="flex min-h-12 w-full items-center gap-3 text-left text-[1.0625rem] text-[#c4001a] transition-opacity active:opacity-40 dark:text-[#ff7b74]"
           >
-            {busy ? t('Logging out…') : t('Log out')}
+            <Glyph name="logout" className="size-5.5" />
+            {t('Log out')}
           </button>
-        </List>
-      )}
-
-      <Group title={t('Delete data')}>
-        <ul>
-          <li>
-            {danger === 'records' ? (
-              <div className="p-2">
-                <Notice tone="warn" title={t('Delete all your logs?')}>
-                  {t('All food and weight logs will be permanently deleted from')}{' '}
-                  {signedIn ? t('your account and this device') : t('this device')}
-                  {t(
-                    ". Your profile and plan stay. This can't be undone, so download your data first if you want a copy.",
-                  )}
-                  {error && (
-                    <p role="alert" className="mt-2 font-semibold text-red-700 dark:text-red-400">
-                      {error}
-                    </p>
-                  )}
-                  <div className="mt-3 flex gap-2">
-                    <Button
-                      variant="danger"
-                      disabled={busy}
-                      onClick={() =>
-                        void run(deleteHealthRecords, () => {
-                          closeDanger();
-                          toast({ text: t('All logs deleted') });
-                        })
-                      }
-                    >
-                      {busy ? t('Deleting…') : t('Delete logs')}
-                    </Button>
-                    <Button variant="secondary" disabled={busy} onClick={closeDanger}>
-                      {t('Cancel')}
-                    </Button>
-                  </div>
-                </Notice>
-              </div>
-            ) : (
-              <button
-                type="button"
-                aria-label={t('Delete all health records')}
-                className={rowButtonClass}
-                onClick={() => {
-                  closeDanger();
-                  setDanger('records');
-                }}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[1.0625rem] text-[#a04438] dark:text-red-300">
-                    {t('Delete all my logs')}
-                  </span>
-                  <span className="block text-sm text-slate-500 dark:text-slate-400">
-                    {t('Removes your food and weight logs. Your account, profile and plan stay.')}
-                  </span>
-                </span>
-              </button>
-            )}
-          </li>
-          {!signedIn && (
-            <li>
-              {danger === 'device' ? (
-                <div className="p-2">
-                  <Notice tone="warn" title={t('Delete everything on this device?')}>
-                    {t(
-                      "Your profile, plan and all logs will be permanently deleted, and you'll start again from the welcome page.",
-                    )}
-                    <div className="mt-3 flex gap-2">
-                      <Button
-                        variant="danger"
-                        onClick={() => {
-                          replaceState(emptyState);
-                          void clearThumbs();
-                          navigate('/welcome', { replace: true });
-                        }}
-                      >
-                        {t('Delete everything')}
-                      </Button>
-                      <Button variant="secondary" onClick={closeDanger}>
-                        {t('Cancel')}
-                      </Button>
-                    </div>
-                  </Notice>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className={rowButtonClass}
-                  onClick={() => {
-                    closeDanger();
-                    setDanger('device');
-                  }}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[1.0625rem] text-[#a04438] dark:text-red-300">
-                      {t('Delete everything on this device')}
-                    </span>
-                    <span className="block text-sm text-slate-500 dark:text-slate-400">
-                      {t('Removes everything saved on this device, and you start over.')}
-                    </span>
-                  </span>
-                </button>
-              )}
-            </li>
-          )}
-          {signedIn && (
-            <li>
-              {danger === 'account' ? (
-                <div className="py-2">{deleteAccountPanel}</div>
-              ) : (
-                <button
-                  type="button"
-                  className={rowButtonClass}
-                  onClick={() => {
-                    closeDanger();
-                    setDanger('account');
-                  }}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[1.0625rem] text-[#a04438] dark:text-red-300">
-                      {t('Delete account')}
-                    </span>
-                    <span className="block text-sm text-slate-500 dark:text-slate-400">
-                      {t("Removes your account, login and all your data. This can't be undone.")}
-                    </span>
-                  </span>
-                </button>
-              )}
-            </li>
-          )}
-        </ul>
-      </Group>
-
-      <p className="text-center text-xs text-slate-500 dark:text-slate-400">
-        {t('App version')} {__APP_VERSION__} ({__BUILD_DATE__})
-      </p>
-    </div>
-  );
-}
-
-function TargetsPage({
-  profile,
-  target,
-  targets,
-  weight,
-  today,
-}: {
-  profile: Profile;
-  target: TargetVersion | null;
-  targets: TargetVersion[];
-  weight: number;
-  today: string;
-}) {
-  const toast = useToast();
-  const navigate = useNavigate();
-  const [recalc, setRecalc] = useState(false);
-  const advice = targetAdvice(useAppState(), today);
-  if (!target) {
-    return (
-      <div className="space-y-4">
-        <BackToMe />
-        <PageTitle>{t('Daily nutrition targets')}</PageTitle>
-        <Notice>{t('No daily target yet. Please finish setting up your profile first.')}</Notice>
-      </div>
-    );
-  }
-
-  const age = ageOn(profile.birthDate, target.effectiveFrom);
-  const bmrCalc =
-    10 * target.weightKg + 6.25 * profile.heightCm - 5 * age + SEX_CONSTANT[profile.formulaSex];
-  // Show the worked formula only if today's profile still reproduces the stored value.
-  const formulaMatches = Math.abs(bmrCalc - target.bmrKcal) < 1;
-  const factor = ACTIVITY_FACTORS[profile.activityLevel];
-  const adjust = target.caloriesKcal - target.tdeeKcal;
-  const kcalOf = { p: target.proteinG * 4, c: target.carbsG * 4, f: target.fatG * 9 };
-  const total = kcalOf.p + kcalOf.c + kcalOf.f || 1;
-  let fresh: ReturnType<typeof planFor> | null = null;
-  try {
-    if (weight > 0) fresh = planFor(profile, weight, today);
-  } catch {
-    fresh = null;
-  }
-  const hide = profile.hideNumbers;
-
-  return (
-    <div className="space-y-4">
-      <BackToMe />
-      <PageTitle sub={t('How your daily target is worked out.')}>
-        {t('Daily nutrition targets')}
-      </PageTitle>
-
-      {hide && (
-        <Notice>
-          {t(
-            "You've chosen to hide numbers. This page still shows them because it explains the calculation; go back if you'd rather not see them.",
-          )}
-        </Notice>
-      )}
-
-      <Card className="space-y-3">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {[
-            { k: t('Daily calories'), v: `${fmtInt(target.caloriesKcal)}`, u: 'kcal' },
-            {
-              k: t('Protein'),
-              v: `${target.proteinG}`,
-              u: `g · ${Math.round((kcalOf.p / total) * 100)}%`,
-            },
-            {
-              k: t('Carbs'),
-              v: `${target.carbsG}`,
-              u: `g · ${Math.round((kcalOf.c / total) * 100)}%`,
-            },
-            { k: t('Fat'), v: `${target.fatG}`, u: `g · ${Math.round((kcalOf.f / total) * 100)}%` },
-          ].map((x) => (
-            <div key={x.k} className="rounded-2xl bg-slate-50 px-3 py-2.5 dark:bg-slate-700/60">
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{x.k}</p>
-              <p className="text-xl font-black">{x.v}</p>
-              <p className="text-[0.75rem] text-slate-500 dark:text-slate-400">{x.u}</p>
-            </div>
-          ))}
-        </div>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          {t('In effect from {date} ({reason}), based on a weight of {kg} kg at the time.', {
-            date: target.effectiveFrom,
-            reason: REASON_LABELS[target.reason],
-            kg: fmt1(target.weightKg),
-          })}
-        </p>
-      </Card>
-
-      <Card className="space-y-4 text-sm leading-relaxed">
-        <CardTitle>{t('Step by step')}</CardTitle>
-        <div>
-          <p className="font-bold">
-            {t('① Basal metabolic rate (BMR):')} {fmtInt(target.bmrKcal)} {t('kcal')}
-          </p>
-          <p className="text-slate-600 dark:text-slate-300">
-            {t(
-              'What your body burns in a day at complete rest, using the Mifflin–St Jeor equation:',
-            )}
-          </p>
-          <p className="mt-1 rounded-xl bg-slate-50 px-3 py-2 font-mono text-xs dark:bg-slate-700/60">
-            {t('10 × weight + 6.25 × height − 5 × age')}{' '}
-            {profile.formulaSex === 'male'
-              ? '+ 5'
-              : profile.formulaSex === 'female'
-                ? '− 161'
-                : '− 78'}
-            {formulaMatches && (
-              <>
-                <br />= 10 × {fmt1(target.weightKg)} + 6.25 × {profile.heightCm} − 5 × {age}{' '}
-                {SEX_CONSTANT[profile.formulaSex] >= 0 ? '+' : '−'}{' '}
-                {Math.abs(SEX_CONSTANT[profile.formulaSex])} ≈ {fmtInt(target.bmrKcal)}
-              </>
-            )}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {t('Formula:')} {SEX_LABELS[profile.formulaSex]}
-            {profile.formulaSex === 'neutral' && t(' (average of the male and female constants)')}
-          </p>
-        </div>
-        <div>
-          <p className="font-bold">
-            {t('② Total daily energy expenditure (TDEE):')} {fmtInt(target.tdeeKcal)} {t('kcal')}
-          </p>
-          <p className="text-slate-600 dark:text-slate-300">
-            {target.reason === 'adaptive'
-              ? t(
-                  'Adjusted from your real intake and weight trend, so it fits you better than the formula alone.',
-                )
-              : t('BMR × activity factor {factor} ({name}).', {
-                  factor,
-                  name: ACTIVITY_LABELS[profile.activityLevel].name,
-                })}
-          </p>
-        </div>
-        <div>
-          <p className="font-bold">
-            {t('③ Goal adjustment:')}{' '}
-            {adjust === 0
-              ? t('none')
-              : t('{v1}{v2} kcal', { v1: adjust > 0 ? '+' : '−', v2: fmtInt(Math.abs(adjust)) })}
-          </p>
-          <p className="text-slate-600 dark:text-slate-300">
-            {GOAL_LABELS[profile.goal]}
-            {profile.goal !== 'maintain' &&
-              t(', about {ratePctPerWeek}% of body weight a week', {
-                ratePctPerWeek: profile.ratePctPerWeek,
-              })}
-            .{' '}
-            {profile.goal === 'fat_loss'
-              ? t('The deficit is at most 25% of TDEE.')
-              : profile.goal === 'maintain'
-                ? ''
-                : t('The surplus is at most 500 kcal a day.')}
-          </p>
-        </div>
-        <div>
-          <p className="font-bold">
-            {t('④ Safety floor:')} {fmtInt(target.calorieFloorKcal)} {t('kcal')}
-          </p>
-          <p className="text-slate-600 dark:text-slate-300">
-            {t(
-              'Your daily target never goes below your BMR, or below 1,200 (female) / 1,500 (male, neutral) kcal.',
-            )}
-          </p>
-        </div>
-        {target.clamps.length > 0 && (
-          <Notice title={t('Adjustments made in this calculation')}>
-            <ul className="list-disc space-y-1 pl-5">
-              {target.clamps.map((c) => (
-                <li key={c}>
-                  {clampMessage(c as Parameters<typeof clampMessage>[0], target.calorieFloorKcal)}
-                </li>
-              ))}
-            </ul>
-          </Notice>
         )}
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          {t(
-            'The formula is only a starting point; everyone burns a little differently. Once you have enough logs, Progress → Calorie target check fine-tunes it from your real data.',
-          )}
-          <Link
-            to="/how-we-calculate"
-            className="ml-1 font-semibold text-emerald-strong dark:text-emerald"
-          >
-            {t('Full method ›')}
-          </Link>
-        </p>
-      </Card>
+      </List>
 
-      <Card className="space-y-3">
-        <CardTitle>{t('Recalculate with your latest weight')}</CardTitle>
-        {advice?.kind === 'suggest' ? (
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            {t('Your logs already give a better suggestion than the formula.')}{' '}
-            <Link
-              to="/progress#adjust"
-              className="font-semibold text-emerald-strong dark:text-emerald"
-            >
-              {t('See suggestion')}
-            </Link>
-          </p>
-        ) : !fresh ? (
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            {t('Log a weigh-in first to recalculate.')}
-          </p>
-        ) : !fresh.ok ? (
-          <Notice tone="warn" title={rejectMessage(fresh.reason).title}>
-            {rejectMessage(fresh.reason).body}
-          </Notice>
-        ) : fresh.plan.caloriesKcal === target.caloriesKcal &&
-          fresh.plan.macros.proteinG === target.proteinG ? (
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            {t('✓ Your latest weight of {kg} kg gives the same target. No update needed.', {
-              kg: fmt1(weight),
-            })}
-          </p>
-        ) : recalc ? (
-          <TargetCompare
-            before={target}
-            after={{ caloriesKcal: fresh.plan.caloriesKcal, ...fresh.plan.macros }}
-            onKeep={() => {
-              setRecalc(false);
-              toast({ text: t('Kept your current plan. Nothing changed.') });
-            }}
-            onConfirm={() => {
-              const plan = fresh.plan;
-              update((x) =>
-                addTarget(
-                  x,
-                  targetFromPlan(
-                    plan,
-                    {
-                      id: newId(),
-                      effectiveFrom: today,
-                      createdAt: new Date().toISOString(),
-                      reason: 'profile_change',
-                    },
-                    weight,
-                  ),
-                ),
-              );
-              setRecalc(false);
-              toast({
-                text: t('Updated. Your new daily target is {v1} kcal', {
-                  v1: fmtInt(plan.caloriesKcal),
-                }),
-              });
-              navigate('/me/targets', { replace: true });
-            }}
-          />
-        ) : (
-          <>
-            <p className="text-sm text-slate-600 dark:text-slate-300">
-              {t(
-                'Your target was set at {then} kg and your latest weight is {now} kg. Preview the old and new targets before deciding.',
-                { then: fmt1(target.weightKg), now: fmt1(weight) },
-              )}
-            </p>
-            <Button variant="secondary" className="w-full" onClick={() => setRecalc(true)}>
-              {t('Preview recalculated target')}
-            </Button>
-          </>
-        )}
-      </Card>
+      <List title={t('Support & legal')}>
+        <Row icon="help" to="/me/help" title={t('Help & support')} />
+        <Row icon="shield" to="/legal/privacy" title={t('Privacy policy')} />
+        <Row icon="doc" to="/legal/terms" title={t('Terms of Service')} />
+        <Row icon="info" to="/me/about" title={t('About EatHealthee')} />
+      </List>
 
-      <Card>
-        <CardTitle>{t('Target history')}</CardTitle>
-        <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-700">
-          {[...targets]
-            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-            .map((tv) => (
-              <li key={tv.id} className="flex items-center justify-between gap-3 py-2">
-                <span>
-                  <span className="block font-medium">{tv.effectiveFrom}</span>
-                  <span className="text-xs text-slate-500 dark:text-slate-400">
-                    {REASON_LABELS[tv.reason]} {t('· weight')} {fmt1(tv.weightKg)} {t('kg')}
-                  </span>
-                </span>
-                <span className="text-right">
-                  <span className="block font-bold">
-                    {fmtInt(tv.caloriesKcal)} {t('kcal')}
-                  </span>
-                  <span className="text-xs text-slate-500 dark:text-slate-400">
-                    {t('protein')} {tv.proteinG} g
-                  </span>
-                </span>
-              </li>
-            ))}
-        </ul>
-      </Card>
+      {logoutAsk}
+      {aiming && <GoalWeightSheet onClose={() => setAiming(false)} />}
     </div>
   );
 }

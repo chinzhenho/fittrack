@@ -11,6 +11,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@dicebear/core": "11.2.1",
+    "@dicebear/styles": "11.2.1",
     "@fittrack/engine": "workspace:*",
     "@supabase/supabase-js": "^2.117.3",
     "react": "^19.3.0",

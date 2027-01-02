@@ -88,14 +88,17 @@ function fakeFetch({
   return { calls, secretSentTo };
 }
 
-const post = () =>
+/** Starts like every JPEG and is as long as a small photo. */
+const JPEG = `/9j/${'A'.repeat(2000)}`;
+
+const post = (e: Parameters<typeof worker.fetch>[1] = env, image = JPEG) =>
   worker.fetch(
     new Request('https://app.example/api/food-photo', {
       method: 'POST',
       headers: { authorization: 'Bearer t', 'content-type': 'application/json' },
-      body: JSON.stringify({ image: 'aGk=' }),
+      body: JSON.stringify({ image }),
     }),
-    env,
+    e,
   );
 
 afterEach(() => vi.unstubAllGlobals());
@@ -123,6 +126,15 @@ describe('food photo quota', () => {
     expect(calls).toEqual(['left', 'model', 'gemini']);
   });
 
+  it('refuses anything but a JPEG before a model is asked', async () => {
+    for (const image of ['', 'aGk=', 'iVBOR' + 'A'.repeat(2000)]) {
+      const { calls } = fakeFetch({ left: 5, geminiOk: true });
+      expect((await post(env, image)).status).toBe(400);
+      expect(calls).not.toContain('model');
+      expect(calls).not.toContain('gemini');
+    }
+  });
+
   it('refuses before calling the AI when no snaps are left', async () => {
     const { calls } = fakeFetch({ left: 0, geminiOk: true });
     const res = await post();
@@ -142,6 +154,58 @@ describe('food photo quota', () => {
     expect(calls).toEqual(['left']); // the AI is never asked
   });
 
+  it.each([
+    ['s3cret', 'limit-secret-wrong'],
+    [undefined, 'limit-secret-missing'],
+  ])('says why when the database refuses the Worker (secret %s)', async (secret, reason) => {
+    const { calls } = fakeFetch({ left: { raise: 'worker only' }, geminiOk: true });
+    const res = await post({ ...env, AI_LIMIT_SECRET: secret });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'unavailable', reason });
+    expect(calls).toEqual(['left']);
+  });
+
+  it('asks the next model beside a slow one and takes the first answer', async () => {
+    vi.useFakeTimers();
+    try {
+      const { calls } = fakeFetch({ left: 5, geminiOk: true });
+      const quick = globalThis.fetch;
+      let stopped = false;
+      vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+        String(input).includes('gemini-slow')
+          ? new Promise((_, reject) =>
+              init!.signal!.addEventListener('abort', () => {
+                stopped = true;
+                reject(new Error('aborted'));
+              }),
+            )
+          : quick(input, init),
+      );
+      const res = post({
+        ...env,
+        GEMINI_MODELS: 'gemini-slow,gemini-test',
+        AI_DAILY_LIMITS: '{"gemini-slow":18,"gemini-test":18}',
+      });
+      await vi.advanceTimersByTimeAsync(7_900);
+      expect(calls).toEqual(['left', 'model']);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(await (await res).json()).toMatchObject({ result: { model: 'gemini-test' } });
+      expect(stopped).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says why when the AI gives no answer, without the key', async () => {
+    fakeFetch({ left: 5, geminiOk: false });
+    expect(await (await post()).json()).toEqual({
+      error: 'unavailable',
+      reason: 'gemini-test:503',
+    });
+    const none = await post({ ...env, GEMINI_API_KEY: undefined });
+    expect(await none.json()).toMatchObject({ reason: 'gemini-key-missing' });
+  });
+
   it('never calls a model that reached its free daily limit', async () => {
     const { calls } = fakeFetch({ left: 5, geminiOk: true, model: false });
     const res = await post();
@@ -155,7 +219,7 @@ describe('food photo quota', () => {
       new Request('https://app.example/api/food-photo', {
         method: 'POST',
         headers: { authorization: 'Bearer t', 'content-type': 'application/json' },
-        body: JSON.stringify({ image: 'aGk=' }),
+        body: JSON.stringify({ image: JPEG }),
       }),
       { ...env, AI_DAILY_LIMITS: '{}' },
     );

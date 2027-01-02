@@ -1,3 +1,4 @@
+import { Glyph } from './Icons';
 import type { Profile } from '../data/types';
 
 /** First letter of the nickname, else of the email, else a smile. */
@@ -27,9 +28,14 @@ export function Avatar({
   return (
     <span
       aria-hidden="true"
-      className={`${className} flex shrink-0 items-center justify-center rounded-full bg-emerald-50 font-semibold text-emerald-strong dark:bg-emerald/15 dark:text-emerald`}
+      className={`${className} flex shrink-0 items-center justify-center rounded-full bg-emerald-strong font-semibold text-white`}
     >
-      {profile.avatar ?? avatarInitial(profile, email)}
+      {profile.avatar ??
+        (profile.nickname?.trim() || email ? (
+          avatarInitial(profile, email)
+        ) : (
+          <Glyph name="person" className="size-1/2" strokeWidth={1.8} />
+        ))}
     </span>
   );
 }

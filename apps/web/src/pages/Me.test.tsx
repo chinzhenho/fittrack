@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../components/Toast';
@@ -74,6 +74,8 @@ function renderMe(hideNumbers = false, path = '/me') {
         <Routes>
           <Route path="/me" element={<Me />} />
           <Route path="/me/profile" element={<Me mode="profile" />} />
+          <Route path="/me/reminders" element={<Me mode="reminders" />} />
+          <Route path="/me/data" element={<Me mode="data" />} />
           <Route path="/welcome" element={<p>welcome page</p>} />
         </Routes>
       </ToastProvider>
@@ -84,7 +86,7 @@ function renderMe(hideNumbers = false, path = '/me') {
 describe('Me page sections', () => {
   it('saves the chosen language with the profile so it follows the account', () => {
     renderMe();
-    fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'zh' } });
+    fireEvent.click(screen.getByRole('radio', { name: '中文' }));
     expect(getLang()).toBe('zh');
     expect(getState().profile?.language).toBe('zh');
     expect(screen.getByRole('heading', { name: '我的' })).toBeTruthy();
@@ -95,15 +97,50 @@ describe('Me page sections', () => {
     renderMe();
     expect(screen.getByText('Alex')).toBeTruthy();
     expect(screen.getAllByText('a@example.com').length).toBeGreaterThan(0);
-    expect(screen.getByText(/1,960 kcal a day/)).toBeTruthy();
+    expect(screen.getByText('1,960 kcal')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Edit profile' }).getAttribute('href')).toBe(
       '/me/profile',
     );
-    // Account rows live on Me itself.
-    expect(screen.getByRole('link', { name: /Change password/ }).getAttribute('href')).toBe(
-      '/update-password',
+    expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
+  });
+
+  it('is one page: goals, then plan, preferences, account and support, nothing twice', () => {
+    renderMe();
+    for (const name of ['My goals', 'My plan', 'Preferences', 'Account', 'Support & legal'])
+      expect(screen.getByRole('region', { name })).toBeTruthy();
+    for (const [name, to] of [
+      [/^Goal & lifestyle/, '/me/plan'],
+      ['Daily nutrition targets', '/me/targets'],
+      [/^Weight log/, '/me/weights'],
+      ['Reminders', '/me/reminders'],
+      ['Change password', '/me/password'],
+      ['Privacy & data', '/me/data'],
+      ['Help & support', '/me/help'],
+      ['Privacy policy', '/legal/privacy'],
+      ['Terms of Service', '/legal/terms'],
+      ['About EatHealthee', '/me/about'],
+    ] as const)
+      expect(screen.getByRole('link', { name }).getAttribute('href')).toBe(to);
+    for (const name of ['Language', 'Appearance', 'Hide calories and weight'])
+      expect(screen.getAllByLabelText(name)).toHaveLength(1);
+    expect(screen.getAllByText('1,960 kcal')).toHaveLength(1);
+  });
+
+  it('each goal opens where it is changed', () => {
+    renderMe();
+    const goals = within(screen.getByRole('region', { name: 'My goals' }));
+    expect(goals.getByRole('link', { name: /^Daily calories/ }).getAttribute('href')).toBe(
+      '/me/targets',
     );
-    expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy();
+    expect(goals.getByRole('link', { name: 'Edit goals' }).getAttribute('href')).toBe('/me/plan');
+    expect(goals.queryByText(/water/i)).toBeNull();
+    fireEvent.click(goals.getByRole('button', { name: /^Target weight/ }));
+    expect(screen.getByRole('dialog', { name: /target weight/i })).toBeTruthy();
+  });
+
+  it('the data page says whether the logs are backed up', () => {
+    renderMe(false, '/me/data');
+    expect(screen.getByText(/synced to your account/)).toBeTruthy();
   });
 
   it('scenario G: hiding numbers removes calories from the page', () => {
@@ -112,9 +149,11 @@ describe('Me page sections', () => {
   });
 
   it('reminders: pick times, and nothing to add when all are off', () => {
-    renderMe();
+    renderMe(false, '/me/reminders');
     const section = screen.getByRole('region', { name: 'Reminders' });
-    expect(section.querySelectorAll('input[type="time"]')).toHaveLength(4);
+    expect(section.querySelectorAll('[role=combobox][aria-label$="reminder time"]')).toHaveLength(
+      4,
+    );
     const add = screen.getByRole('button', { name: 'Add to my calendar' }) as HTMLButtonElement;
     expect(add.disabled).toBe(false);
     for (const name of ['Weigh-in', 'Breakfast', 'Lunch', 'Dinner']) {
@@ -127,10 +166,10 @@ describe('Me page sections', () => {
     deleteAccount.mockResolvedValueOnce(
       'Delete failed. Check your connection and try again. Your account and data were not deleted.',
     );
-    renderMe();
+    renderMe(false, '/me/data');
     fireEvent.click(screen.getByRole('button', { name: /^Delete account/ }));
-    const confirm = screen.getByRole('button', {
-      name: 'Delete account forever',
+    const confirm = within(screen.getByRole('alertdialog')).getByRole('button', {
+      name: 'Delete account',
     }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Type DELETE to confirm'), {
@@ -143,23 +182,27 @@ describe('Me page sections', () => {
 
   it('scenario F: deleting the account leaves for the welcome page', async () => {
     deleteAccount.mockResolvedValueOnce(null);
-    renderMe();
+    renderMe(false, '/me/data');
     fireEvent.click(screen.getByRole('button', { name: /^Delete account/ }));
     fireEvent.change(screen.getByLabelText('Type DELETE to confirm'), {
       target: { value: 'DELETE' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Delete account forever' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete account' }),
+    );
     expect(await screen.findByText('welcome page')).toBeTruthy();
   });
 
-  it('can delete the account from Me → Delete data too', async () => {
+  it('can delete the account from Me → Privacy & data too', async () => {
     deleteAccount.mockResolvedValueOnce(null);
-    renderMe();
+    renderMe(false, '/me/data');
     fireEvent.click(screen.getByRole('button', { name: /^Delete account/ }));
     fireEvent.change(screen.getByLabelText('Type DELETE to confirm'), {
       target: { value: 'DELETE' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Delete account forever' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete account' }),
+    );
     expect(await screen.findByText('welcome page')).toBeTruthy();
   });
 
@@ -167,7 +210,7 @@ describe('Me page sections', () => {
     deleteHealthRecords.mockResolvedValueOnce(
       'Delete failed. Check your connection and try again. Your records were not deleted.',
     );
-    renderMe();
+    renderMe(false, '/me/data');
     fireEvent.click(screen.getByRole('button', { name: 'Delete all health records' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete logs' }));
     expect((await screen.findByRole('alert')).textContent).toContain('not deleted');
@@ -176,7 +219,7 @@ describe('Me page sections', () => {
 });
 
 describe('Me page', () => {
-  it('profile & account page has log out, which signs out and leaves', async () => {
+  it('settings ask before logging out, then sign out and leave', async () => {
     replaceState({
       ...emptyState,
       profile: {
@@ -208,6 +251,9 @@ describe('Me page', () => {
       </MemoryRouter>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
+    expect(signOut).not.toHaveBeenCalled();
+    const ask = screen.getByRole('alertdialog', { name: 'Log out of your account?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Log out' }));
     expect(await screen.findByText('welcome page')).toBeTruthy();
     expect(signOut).toHaveBeenCalledTimes(1);
   });

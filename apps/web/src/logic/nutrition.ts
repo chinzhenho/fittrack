@@ -1,5 +1,5 @@
 import type { MealItem, MealType, Nutrients } from '../data/types';
-import type { Goal } from '@fittrack/engine';
+import { KCAL_PER_G, type Goal } from '@fittrack/engine';
 import { t, tr } from '../lib/i18n';
 
 export const MEAL_TYPES: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
@@ -8,7 +8,7 @@ export const MEAL_LABELS: Record<MealType, string> = tr({
   breakfast: 'Breakfast',
   lunch: 'Lunch',
   dinner: 'Dinner',
-  snack: 'Other',
+  snack: 'Snacks',
 });
 
 /** Spec 5.5: N_item = N_100g x grams / 100. Values kept unrounded; round only for display. */
@@ -92,4 +92,23 @@ export function calorieGap(
   return left >= 0
     ? { label: t('Left to eat'), kcal: left, state: 'room' }
     : { label: t('Over target'), kcal: -left, state: 'over' };
+}
+
+export interface MacroGrams {
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+}
+
+/** Energy in protein, carbs and fat together. */
+export const macroKcal = (m: MacroGrams) =>
+  m.proteinG * KCAL_PER_G.protein + m.carbsG * KCAL_PER_G.carbs + m.fatG * KCAL_PER_G.fat;
+
+/** Share of that energy from each, in whole % that add up to 100. */
+export function energySplit(m: MacroGrams): { protein: number; carbs: number; fat: number } | null {
+  const energy = macroKcal(m);
+  if (energy <= 0) return null;
+  const protein = Math.round(((m.proteinG * KCAL_PER_G.protein) / energy) * 100);
+  const fat = Math.round(((m.fatG * KCAL_PER_G.fat) / energy) * 100);
+  return { protein, fat, carbs: 100 - protein - fat };
 }

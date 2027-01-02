@@ -12,9 +12,9 @@ import { t, tr } from './i18n';
 // Tone rules: spec 18.4 (friendly, specific, no shaming, estimates labelled).
 
 export const SEX_LABELS: Record<FormulaSex, string> = tr({
-  female: 'Female formula',
-  male: 'Male formula',
-  neutral: 'Neutral (average of both)',
+  female: 'Female',
+  male: 'Male',
+  neutral: 'Prefer not to say',
 });
 
 export const GOAL_LABELS: Record<Goal, string> = tr({
@@ -27,7 +27,10 @@ export const GOAL_LABELS: Record<Goal, string> = tr({
 export const ACTIVITY_LABELS: Record<ActivityLevel, { name: string; hint: string }> = tr({
   sedentary: { name: 'Sedentary', hint: 'Desk job, little or no exercise' },
   light: { name: 'Lightly active', hint: 'Exercise 1–3 days a week, or a job on your feet' },
-  moderate: { name: 'Moderate', hint: 'Exercise 3–5 days a week, or a job with lots of walking' },
+  moderate: {
+    name: 'Moderately active',
+    hint: 'Exercise 3–5 days a week, or a job with lots of walking',
+  },
   very: { name: 'Very active', hint: 'Exercise 6–7 days a week, or physical work' },
   extra: { name: 'Extra active', hint: 'Physical work plus daily training' },
 });

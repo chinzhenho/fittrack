@@ -1,323 +1,259 @@
+import { DEMO, enterDemo, isDemoLogin } from '../data/demo';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
 import {
   BackButton,
   Button,
   Check,
-  Field,
+  FormRow,
+  FormRows,
   EmailInput,
+  NameInput,
   Notice,
+  PageTitle,
   PasswordInput,
-  PasswordHint,
 } from '../components/ui';
-import { authErrorMessage, clearRecovering, isRecovering, useAuth } from '../data/auth';
+import { AgreeText } from '../components/AgreeText';
+import { Glyph } from '../components/Icons';
+import { Logo } from '../components/Logo';
+import { authErrorMessage, googleEnabled, useAuth } from '../data/auth';
 import { supabase } from '../data/supabase';
-import { IconTile, type IconName } from '../components/Icons';
 import { useHumanCheck } from '../components/Turnstile';
-import { setLang, t, tr, useLang } from '../lib/i18n';
+import { setLang, t, useLang, type Lang } from '../lib/i18n';
+import { useFinish, useGoBack } from '../lib/nav';
+import { useToast } from '../components/Toast';
 
-function Brand() {
-  return (
-    <span className="flex items-center gap-2">
-      <img
-        src="/brand/icon-192.png"
-        alt=""
-        className="size-8 rounded-xl bg-[#fbfaf3] ring-1 ring-black/5"
-      />
-      <span className="text-lg font-extrabold tracking-tight">
-        {t('Eat')}
-        <span className="text-emerald-600 dark:text-emerald-400">{t('Healthee')}</span>
-      </span>
-    </span>
-  );
-}
-
-/** Log in / Register switch shown at the top of both forms. */
-function AuthTabs({ active }: { active: 'login' | 'signup' }) {
-  const tab = (to: string, label: string, on: boolean) => (
-    <Link
-      to={to}
-      replace
-      aria-current={on ? 'page' : undefined}
-      className={`flex min-h-10 items-center justify-center rounded-xl text-sm font-semibold transition ${on ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100'}`}
-    >
-      {label}
-    </Link>
-  );
-  return (
-    <nav
-      aria-label={t('Log in or sign up')}
-      className="grid grid-cols-2 rounded-2xl bg-slate-100 p-1 dark:bg-slate-900"
-    >
-      {tab('/login', t('Log in'), active === 'login')}
-      {tab('/signup', t('Sign up'), active === 'signup')}
-    </nav>
-  );
-}
-
+/** Arrow back, logo, title, form: one quiet column, in the middle on wide screens. */
 function AuthLayout({
   title,
   subtitle,
   back = true,
-  tabs,
   footer,
   children,
 }: {
   title: string;
   subtitle?: string;
   back?: boolean;
-  tabs?: 'login' | 'signup';
   footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="min-h-dvh bg-white sm:bg-gradient-to-b sm:from-emerald-50 sm:via-white sm:to-[#e8f8f0] lg:grid lg:grid-cols-2 dark:bg-slate-900 dark:sm:from-slate-900 dark:sm:via-slate-900 dark:sm:to-slate-900">
-      <aside className="relative hidden overflow-hidden bg-gradient-to-br from-emerald-700 to-teal-800 p-12 text-white lg:flex lg:flex-col lg:justify-between">
-        <span className="flex items-center gap-3">
-          <img
-            src="/brand/icon-192.png"
-            alt=""
-            className="size-10 rounded-xl bg-[#fbfaf3] ring-1 ring-black/5"
-          />
-          <span className="text-2xl font-bold">{t('EatHealthee')}</span>
-        </span>
-        <div>
-          <img
-            src="/brand/icon-512.png"
-            alt=""
-            className="size-48 animate-float rounded-[2.5rem] shadow-2xl ring-4 ring-white/25"
-          />
-          <p className="mt-8 text-3xl leading-snug font-bold">
-            {t('Snap a photo,')}
-            <br />
-            {t('know what you ate.')}
+    <main className="paper mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <div className="flex min-h-11 items-center">{back && <BackButton fallback="/" />}</div>
+      <header className="pt-2 pb-8 text-center">
+        <Logo className="mx-auto size-22" />
+        <h1 className="mt-5 text-[1.75rem] leading-tight font-bold">{title}</h1>
+        {subtitle && (
+          <p className="mx-auto mt-1.5 max-w-[34ch] text-balance text-slate-600 dark:text-slate-300">
+            {subtitle}
           </p>
-          <ul className="mt-6 space-y-3 text-emerald-50">
-            <li>{t('📷 AI photo calories that know local food')}</li>
-            <li>{t('🎯 Safe targets worked out for your body')}</li>
-            <li>{t('📈 Weight trends and badges to keep you going')}</li>
-          </ul>
-        </div>
-        <p className="text-sm text-emerald-100">{t('Snap · Track · Be Healthier')}</p>
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-24 -bottom-24 size-80 rounded-full bg-white/10"
-        />
-      </aside>
-
-      <div className="flex min-h-dvh flex-col px-5 pt-4 pb-8 sm:justify-center lg:px-12">
-        <div className="mx-auto flex w-full max-w-md flex-1 flex-col sm:flex-none">
-          <div className="flex min-h-11 items-center justify-between">
-            {back ? <BackButton fallback="/" /> : <span />}
-            <span className="lg:hidden">
-              <Brand />
-            </span>
-          </div>
-          <div className="mt-6 flex flex-1 animate-rise flex-col sm:mt-4 sm:flex-none sm:rounded-3xl sm:bg-white sm:p-8 sm:shadow-xl sm:ring-1 sm:shadow-emerald-900/5 sm:ring-slate-900/5 dark:sm:bg-slate-800 dark:sm:ring-white/10">
-            <h1 className="text-[1.75rem] font-black tracking-tight">{title}</h1>
-            {subtitle && (
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{subtitle}</p>
-            )}
-            {tabs && (
-              <div className="mt-5">
-                <AuthTabs active={tabs} />
-              </div>
-            )}
-            <div className="mt-6 space-y-5">{children}</div>
-            {footer && (
-              <div className="mt-auto pt-8 text-center text-sm text-slate-600 sm:mt-6 sm:pt-0 dark:text-slate-300">
-                {footer}
-              </div>
-            )}
-          </div>
-        </div>
+        )}
+      </header>
+      <div className="space-y-5">{children}</div>
+      {footer && <p className="mt-5 text-center">{footer}</p>}
+      <div className="mt-auto pt-6">
+        <LanguageChoice />
       </div>
+    </main>
+  );
+}
+
+const footerLinkClass =
+  'press inline-flex min-h-11 items-center font-semibold text-emerald-strong dark:text-emerald';
+
+// Waiting for the form keeps the button green, only paler.
+const submitClass =
+  'min-h-13 w-full text-[1.0625rem] disabled:!bg-action disabled:!text-white disabled:opacity-45';
+
+const quietLinkClass =
+  'press inline-flex min-h-11 items-center font-medium text-emerald-strong dark:text-emerald';
+
+function FormError({ children }: { children: string }) {
+  if (!children) return null;
+  return (
+    <p role="alert" className="animate-pop text-center text-sm text-[#c4001a] dark:text-[#ff7b74]">
+      {children}
+    </p>
+  );
+}
+
+const linkClass = 'text-emerald-strong underline underline-offset-2 dark:text-emerald';
+
+const LANGUAGES = [
+  { value: 'en', label: 'English', tag: 'en' },
+  { value: 'zh', label: '中文', tag: 'zh-Hans' },
+] as const;
+
+// Changing the language builds the page anew. What was typed is handed over to the new one, in
+// memory only and only for that moment.
+const typed = new Map<string, unknown>();
+let handedOver: ReadonlyMap<string, unknown> | null = null;
+
+function useTyped<T>(name: string, initial: T) {
+  const [value, setValue] = useState<T>(() =>
+    handedOver?.has(name) ? (handedOver.get(name) as T) : initial,
+  );
+  useEffect(() => {
+    typed.set(name, value);
+    return () => void typed.delete(name);
+  }, [name, value]);
+  return [value, setValue] as const;
+}
+
+function switchLang(lang: Lang) {
+  handedOver = new Map(typed);
+  setLang(lang);
+  setTimeout(() => (handedOver = null));
+}
+
+/** The languages at the foot of a page, each in its own name. The browser's language is the start. */
+function LanguageChoice() {
+  const lang = useLang();
+  return (
+    <div
+      role="group"
+      aria-label={t('Language')}
+      className="flex items-center justify-center text-sm text-slate-500 dark:text-slate-400"
+    >
+      <Glyph name="globe" className="mr-1 size-4.5" />
+      {LANGUAGES.map((l, i) => (
+        <button
+          key={l.value}
+          type="button"
+          lang={l.tag}
+          aria-pressed={lang === l.value}
+          onClick={() => switchLang(l.value)}
+          className={`relative min-h-11 px-3 press hover:text-navy aria-pressed:font-semibold aria-pressed:text-navy dark:hover:text-white dark:aria-pressed:text-white ${i ? 'before:absolute before:inset-y-4 before:left-0 before:w-px before:bg-slate-300 dark:before:bg-slate-600' : ''}`}
+        >
+          {l.label}
+        </button>
+      ))}
     </div>
   );
 }
 
-const submitClass = 'min-h-12 w-full text-base shadow-lg shadow-emerald-600/25 active:scale-[0.98]';
-
-function ArrowRight() {
+/** The first screen: the name, one line, a look at the app, and the ways in. */
+export function Welcome() {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      className="size-5"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M5 12h14M13 6l6 6-6 6" />
+    <main className="paper mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] text-center">
+      <div className="flex flex-1 flex-col items-center justify-evenly gap-5 py-3">
+        <div className="animate-enter">
+          <Logo className="mx-auto size-24" />
+          <h1 className="mt-3 text-[2.25rem] leading-tight font-bold tracking-tight text-emerald-strong dark:text-white">
+            {t('EatHealthee')}
+          </h1>
+          <p className="text-[1.0625rem] text-emerald-strong dark:text-emerald">
+            {t('Snap · Track · Be Healthier')}
+          </p>
+          <p className="mt-4">{t('Eat better, live healthier.')}</p>
+        </div>
+        <AppPreview />
+      </div>
+      <div className="animate-enter [animation-delay:160ms]">
+        <Link
+          to="/signup"
+          className="press flex min-h-13 items-center justify-center rounded-xl bg-action text-[1.0625rem] font-semibold text-white hover:brightness-105"
+        >
+          {t('Get started')}
+        </Link>
+        <Link
+          to="/login"
+          className="press mt-3 flex min-h-13 items-center justify-center rounded-xl text-[1.0625rem] font-semibold text-emerald-strong ring-[1.5px] ring-emerald-strong ring-inset hover:bg-mint dark:text-emerald dark:ring-emerald"
+        >
+          {t('I already have an account')}
+        </Link>
+        <Link
+          to="/onboarding"
+          className="press mt-2 inline-flex min-h-11 items-center text-sm text-slate-600 dark:text-slate-300"
+        >
+          {t('Try it without an account')}
+        </Link>
+        <LanguageChoice />
+      </div>
+    </main>
+  );
+}
+
+/** A bowl seen from above: greens, chicken, half an egg and tomatoes. */
+function Bowl() {
+  const leaf = 'M0 0C-9-6-11-19 0-29 11-19 9-6 0 0z';
+  return (
+    <svg viewBox="0 0 120 120" className="size-24">
+      <circle cx="60" cy="60" r="56" fill="#fff" />
+      <circle cx="60" cy="60" r="47" fill="#dfe6df" />
+      <circle cx="60" cy="60" r="45" fill="#f4ecd8" />
+      <g>
+        {[-78, -52, -26, 0, 26].map((turn, i) => (
+          <path
+            key={turn}
+            d={leaf}
+            fill={i % 2 ? '#7dbb6a' : '#4f9a58'}
+            transform={`translate(56 56) rotate(${turn}) scale(1.35)`}
+          />
+        ))}
+      </g>
+      <g fill="#d9975a" stroke="#b97439" strokeWidth="1.5">
+        {[0, 1, 2, 3].map((n) => (
+          <rect
+            key={n}
+            x="-6"
+            y="-15"
+            width="12"
+            height="30"
+            rx="6"
+            transform={`translate(${38 + n * 11} ${80 + n * 2}) rotate(14)`}
+          />
+        ))}
+      </g>
+      <ellipse cx="85" cy="54" rx="14" ry="17" fill="#fff" transform="rotate(18 85 54)" />
+      <circle cx="85" cy="56" r="8" fill="#f5b638" />
+      <circle cx="30" cy="62" r="7" fill="#dc5a45" />
+      <circle cx="42" cy="58" r="6" fill="#e8705a" />
     </svg>
   );
 }
 
-/** Makes a small text link easier to tap without changing how it looks. */
-const tapArea = "relative after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']";
-const linkClass = 'font-semibold text-emerald-strong hover:underline dark:text-emerald';
-
-const FEATURES: { icon: IconName; title: string; text: string }[] = tr([
-  {
-    icon: 'camera',
-    title: 'Snap to count',
-    text: 'Take a photo of your meal. AI spots each dish and estimates the calories; you check before it is saved.',
-  },
-  {
-    icon: 'fork',
-    title: 'Made for local food',
-    text: 'Nasi lemak, roti canai, chicken rice, kopi and other Malaysian favourites.',
-  },
-  {
-    icon: 'trend',
-    title: 'Safe targets, real progress',
-    text: 'A daily target worked out for your body, plus your weight trend, streaks and medals.',
-  },
-]);
-
-const GOALS = tr(['lose fat', 'gain weight', 'build muscle', 'stay in shape']);
-
-/** Cycles through the goals in the headline every 2.2 s. */
-function RotatingGoal() {
-  const [i, setI] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setI((x) => (x + 1) % GOALS.length), 2200);
-    return () => clearInterval(t);
-  }, []);
+/** A phone with a meal just photographed, and the calories found in it. */
+function AppPreview() {
+  const leaf = 'M0 100C0 40 40 0 100 0c0 60-40 100-100 100z';
+  const corner = 'absolute size-5 border-emerald-strong dark:border-emerald';
   return (
-    <span className="relative inline-block overflow-hidden align-bottom">
-      <span key={i} className="inline-block animate-word text-emerald-strong dark:text-emerald">
-        {GOALS[i]}
-      </span>
-    </span>
-  );
-}
-
-/** Switches between English and Chinese; shows the other language's own name. */
-function LanguageToggle() {
-  const lang = useLang();
-  return (
-    <button
-      type="button"
-      onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}
-      className="order-last ml-auto min-h-10 rounded-full bg-white px-4 text-sm font-medium ring-1 ring-slate-200 transition hover:bg-slate-50 dark:bg-slate-800 dark:ring-white/10"
-      lang={lang === 'zh' ? 'en' : 'zh-Hans'}
+    <div
+      aria-hidden="true"
+      className="relative h-60 w-full max-w-80 animate-enter [animation-delay:80ms] [@media(max-height:740px)]:[zoom:0.68] [@media(max-height:660px)]:hidden"
     >
-      {lang === 'zh' ? 'English' : '中文'}
-    </button>
-  );
-}
-
-export function Welcome() {
-  return (
-    <div className="min-h-dvh bg-mist text-navy dark:bg-slate-900 dark:text-slate-100">
-      <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-6 pt-12 pb-8 lg:grid lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-16 lg:py-12">
-        <section className="flex flex-1 flex-col">
-          <div className="flex items-center gap-3">
-            <LanguageToggle />
-            <div className="relative">
-              <img
-                src="/brand/icon-192.png"
-                alt=""
-                className="size-14 rounded-[1rem] bg-[#fbfaf3] shadow-md shadow-emerald-900/10"
-              />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-[18%] h-0.5 animate-scan rounded-full bg-gradient-to-r from-transparent via-emerald-400 to-transparent"
-              />
-            </div>
-            <div>
-              <p className="text-xl font-bold tracking-tight">{t('EatHealthee')}</p>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                {t('Snap · Track · Be healthier')}
-              </p>
-            </div>
-          </div>
-
-          <h1
-            className="mt-10 animate-rise text-[2.25rem] leading-[1.15] font-bold tracking-tight sm:text-[2.75rem]"
-            style={{ animationDelay: '0.1s' }}
-          >
-            {t('Snap your meal.')}
-            <br />
-            <span className="text-emerald-strong dark:text-emerald">{t('Know what you ate.')}</span>
-          </h1>
-          <p
-            className="mt-4 max-w-md animate-rise text-[1.0625rem] leading-relaxed text-slate-500 dark:text-slate-400"
-            style={{ animationDelay: '0.2s' }}
-          >
-            {t('A free calorie tracker that helps you safely')} <RotatingGoal />
-            {t(', one meal at a time.')}
-          </p>
-
-          <ul className="mt-10 max-w-md space-y-6">
-            {FEATURES.map((f, i) => (
-              <li
-                key={f.title}
-                style={{ animationDelay: `${0.3 + i * 0.08}s` }}
-                className="flex animate-rise gap-4"
-              >
-                <IconTile name={f.icon} tint="" />
-                <div>
-                  <p className="font-semibold">{f.title}</p>
-                  <p className="mt-0.5 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-                    {f.text}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section
-          className="mx-auto mt-12 w-full max-w-md animate-rise space-y-3 lg:mt-0 lg:rounded-[20px] lg:bg-white lg:p-8 lg:shadow-sm lg:ring-1 lg:ring-slate-200 dark:lg:bg-slate-800 dark:lg:ring-white/10"
-          style={{ animationDelay: '0.5s' }}
-        >
-          <h2 className="hidden text-2xl font-bold tracking-tight lg:block">{t('Get started')}</h2>
-          <p className="hidden pb-2 text-sm text-slate-500 lg:block dark:text-slate-400">
-            {t('Free. Set up in about a minute.')}
-          </p>
-          <Link
-            to="/signup"
-            className="flex min-h-13 items-center justify-center gap-2 rounded-[14px] bg-emerald-strong px-4 py-3.5 font-semibold text-white transition hover:bg-emerald-800 active:scale-[0.98] dark:bg-emerald dark:text-slate-950"
-          >
-            {t('Start for free')}
-            <ArrowRight />
-          </Link>
-          <Link
-            to="/login"
-            className="flex min-h-12 items-center justify-center rounded-[14px] bg-white px-4 font-medium ring-1 ring-slate-200 transition hover:bg-slate-50 dark:bg-slate-800 dark:ring-white/10 dark:hover:bg-slate-700"
-          >
-            {t('I already have an account')}
-          </Link>
-          <Link
-            to="/onboarding"
-            className="flex min-h-11 items-center justify-center text-sm font-medium text-emerald-strong hover:underline dark:text-emerald"
-          >
-            {t('Try it without an account ›')}
-          </Link>
-          <p className="pt-1 text-center text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-            {t('By continuing you agree to the')}
-            <Link to="/legal/disclaimer" className="mx-1 underline">
-              {t('health disclaimer')}
-            </Link>
-            {t('and')}
-            <Link to="/legal/privacy" className="ml-1 underline">
-              {t('privacy policy')}
-            </Link>
-            {t('. Without an account, your data stays on this device.')}
-          </p>
-        </section>
+      <svg viewBox="0 0 100 100" className="absolute top-2 left-0 size-36 -scale-x-100 fill-mint">
+        <path d={leaf} />
+      </svg>
+      <svg viewBox="0 0 100 100" className="absolute right-0 bottom-0 size-40 fill-mint">
+        <path d={leaf} />
+      </svg>
+      <div className="absolute inset-y-1 left-1/2 w-38 -translate-x-[60%] rotate-6 rounded-[1.75rem] border-[5px] border-emerald-strong bg-card p-2.5 shadow-xl dark:border-emerald-600">
+        <span className="mx-auto block h-1.5 w-10 rounded-full bg-emerald-strong/25 dark:bg-white/25" />
+        <div className="relative mt-3 flex h-28 items-center justify-center rounded-2xl bg-mint">
+          <span className={`${corner} top-2 left-2 rounded-tl-lg border-t-2 border-l-2`} />
+          <span className={`${corner} top-2 right-2 rounded-tr-lg border-t-2 border-r-2`} />
+          <span className={`${corner} bottom-2 left-2 rounded-bl-lg border-b-2 border-l-2`} />
+          <span className={`${corner} right-2 bottom-2 rounded-br-lg border-r-2 border-b-2`} />
+          <Bowl />
+        </div>
+        <div className="mt-3.5 space-y-2.5">
+          <span className="block h-2 w-4/5 rounded-full bg-protein" />
+          <span className="block h-2 w-3/5 rounded-full bg-carbs" />
+          <span className="block h-2 w-2/5 rounded-full bg-fat" />
+        </div>
+      </div>
+      <div className="absolute top-32 left-1/2 flex translate-x-[12%] items-center gap-2 rounded-xl bg-card px-3.5 py-2.5 text-[1.0625rem] font-bold text-emerald-strong shadow-lg dark:bg-[#2c2c2e] dark:text-white">
+        <Glyph name="flame" className="size-5" />
+        670 kcal
       </div>
     </div>
   );
 }
 
 function useEmailPassword() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useTyped('email', '');
+  const [password, setPassword] = useTyped('password', '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   return { email, setEmail, password, setPassword, busy, setBusy, error, setError };
@@ -328,18 +264,22 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function Login() {
   const f = useEmailPassword();
   const human = useHumanCheck();
+  const sample = isDemoLogin(f.email, f.password);
   const navigate = useNavigate();
   const auth = useAuth();
   if (auth.status === 'signedIn') return <Navigate to="/" replace />;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (sample) return enterDemo();
     f.setError('');
     f.setBusy(true);
+    const captchaToken = await human.wait();
+    if (!captchaToken) return f.setBusy(false); // the check says itself what went wrong
     const { error } = await supabase.auth.signInWithPassword({
       email: f.email.trim(),
       password: f.password,
-      options: { captchaToken: human.token ?? '' },
+      options: { captchaToken },
     });
     f.setBusy(false);
     if (error) {
@@ -351,58 +291,107 @@ export function Login() {
   return (
     <AuthLayout
       title={t('Welcome back')}
-      subtitle={t('Log in to sync your logs across all your devices.')}
-      tabs="login"
+      subtitle={t('Log in to continue')}
       footer={
         <>
           {t("Don't have an account?")}{' '}
-          <Link to="/signup" replace className={`${linkClass} ${tapArea}`}>
-            {t('Sign up free')}
+          <Link to="/signup" replace className={footerLinkClass}>
+            {t('Sign up')}
           </Link>
         </>
       }
     >
-      <form className="space-y-4" onSubmit={submit}>
-        <Field label={t('Email')}>
-          {(p) => <EmailInput {...p} value={f.email} onChange={f.setEmail} />}
-        </Field>
-        <Field
-          label={t('Password')}
-          labelAction={
-            <Link to="/reset-password" className={`text-sm ${linkClass} ${tapArea}`}>
+      <form noValidate className="space-y-4" onSubmit={submit}>
+        <div>
+          <FormRows>
+            <FormRow outlined label={t('Email')} icon="mail">
+              {(p) => <EmailInput {...p} value={f.email} onChange={f.setEmail} />}
+            </FormRow>
+            <FormRow outlined label={t('Password')} icon="lock">
+              {(p) => (
+                <PasswordInput
+                  {...p}
+                  autoComplete="current-password"
+                  value={f.password}
+                  onChange={f.setPassword}
+                />
+              )}
+            </FormRow>
+          </FormRows>
+          <p className="text-right">
+            <Link to="/reset-password" className={quietLinkClass}>
               {t('Forgot password?')}
             </Link>
-          }
-        >
-          {(p) => (
-            <PasswordInput
-              {...p}
-              autoComplete="current-password"
-              value={f.password}
-              onChange={f.setPassword}
-            />
-          )}
-        </Field>
-        {f.error && (
-          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
-            {f.error}
           </p>
-        )}
+        </div>
+        <FormError>{f.error}</FormError>
         {human.widget}
-        <Button type="submit" className={submitClass} disabled={f.busy || !human.token}>
+        <Button
+          type="submit"
+          className={submitClass}
+          disabled={f.busy || !f.email.trim() || !f.password}
+        >
           {f.busy ? t('Logging in…') : t('Log in')}
-          {!f.busy && <ArrowRight />}
         </Button>
       </form>
+      <GoogleButton onError={f.setError} />
     </AuthLayout>
+  );
+}
+
+/** Shown only once Google log-in is switched on in the project's Supabase settings. */
+function GoogleButton({ onError }: { onError: (message: string) => void }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    let here = true;
+    void googleEnabled().then((yes) => here && setOn(yes));
+    return () => {
+      here = false;
+    };
+  }, []);
+  if (!on) return null;
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        onError('');
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: `${window.location.origin}/` },
+        });
+        if (error) onError(authErrorMessage(error));
+      }}
+      className="press edge flex min-h-13 w-full items-center justify-center gap-3 rounded-xl bg-white text-[1.0625rem] font-semibold text-[#1c1c1e]"
+    >
+      <svg viewBox="0 0 48 48" className="size-5" aria-hidden="true">
+        <path
+          fill="#EA4335"
+          d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+        />
+        <path
+          fill="#4285F4"
+          d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+        />
+        <path
+          fill="#FBBC05"
+          d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+        />
+        <path
+          fill="#34A853"
+          d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+        />
+      </svg>
+      {t('Continue with Google')}
+    </button>
   );
 }
 
 export function Signup() {
   const f = useEmailPassword();
-  const [confirm, setConfirm] = useState('');
-  const [agree, setAgree] = useState(false);
-  const [sentTo, setSentTo] = useState('');
+  const [name, setName] = useTyped('name', '');
+  const [confirm, setConfirm] = useTyped('confirm', '');
+  const [agree, setAgree] = useTyped('agree', false);
+  const [sentTo, setSentTo] = useTyped('sentTo', '');
   const human = useHumanCheck();
   const auth = useAuth();
   if (auth.status === 'signedIn') return <Navigate to="/" replace />;
@@ -416,13 +405,17 @@ export function Signup() {
     if (!emailOk || !passwordOk || !matches || !agree) return;
     f.setError('');
     f.setBusy(true);
+    const captchaToken = await human.wait();
+    if (!captchaToken) return f.setBusy(false); // the check says itself what went wrong
     const email = f.email.trim();
     const { data, error } = await supabase.auth.signUp({
       email,
       password: f.password,
       options: {
         emailRedirectTo: `${window.location.origin}/`,
-        captchaToken: human.token ?? '',
+        captchaToken,
+        // Becomes the nickname at the end of the set-up.
+        ...(name.trim() && { data: { nickname: name.trim() } }),
       },
     });
     f.setBusy(false);
@@ -431,8 +424,10 @@ export function Signup() {
       return f.setError(authErrorMessage(error));
     }
     // Supabase returns a user with no identities when the email is already registered.
-    if (data.user && data.user.identities?.length === 0)
+    if (data.user && data.user.identities?.length === 0) {
+      human.reset();
       return f.setError(authErrorMessage({ code: 'user_already_exists' }));
+    }
     if (!data.session) setSentTo(email);
   };
 
@@ -452,70 +447,73 @@ export function Signup() {
 
   return (
     <AuthLayout
-      title={t('Create a free account')}
-      subtitle={t('See all your logs on any phone.')}
-      tabs="signup"
+      title={t('Create account')}
+      subtitle={t('Join EatHealthee today')}
       footer={
         <>
-          {t('Have an account?')}{' '}
-          <Link to="/login" replace className={`${linkClass} ${tapArea}`}>
+          {t('Already have an account?')}{' '}
+          <Link to="/login" replace className={footerLinkClass}>
             {t('Log in')}
           </Link>
         </>
       }
     >
-      <form className="space-y-4" onSubmit={submit}>
-        <Field label={t('Email')} error={f.email && !emailOk ? t('Enter a valid email.') : null}>
-          {(p) => <EmailInput {...p} value={f.email} onChange={f.setEmail} />}
-        </Field>
-        <Field
-          label={t('Create a password')}
-          error={f.password && !passwordOk ? t('Use at least 8 characters.') : null}
-        >
-          {(p) => (
-            <>
+      <form noValidate className="space-y-4" onSubmit={submit}>
+        <FormRows>
+          <FormRow outlined label={t('Name (optional)')} icon="person">
+            {(p) => <NameInput {...p} value={name} onChange={setName} />}
+          </FormRow>
+          <FormRow
+            outlined
+            label={t('Email')}
+            icon="mail"
+            error={f.email && !emailOk ? t('Enter a valid email.') : null}
+          >
+            {(p) => <EmailInput {...p} value={f.email} onChange={f.setEmail} />}
+          </FormRow>
+          <FormRow
+            outlined
+            icon="lock"
+            label={t('Password')}
+            hint={<Rule met={passwordOk}>{t('At least 8 characters')}</Rule>}
+          >
+            {(p) => (
               <PasswordInput
                 {...p}
                 autoComplete="new-password"
                 value={f.password}
                 onChange={f.setPassword}
               />
-              <PasswordHint value={f.password} />
-            </>
-          )}
-        </Field>
-        <Field
-          label={t('Enter it again')}
-          error={confirm && !matches ? t("The passwords don't match.") : null}
-        >
-          {(p) => (
-            <PasswordInput
-              {...p}
-              autoComplete="new-password"
-              value={confirm}
-              onChange={setConfirm}
-            />
-          )}
-        </Field>
+            )}
+          </FormRow>
+          <FormRow
+            outlined
+            label={t('Confirm password')}
+            icon="lock"
+            error={confirm && !matches ? t("The passwords don't match.") : null}
+            now={!f.password.startsWith(confirm)}
+          >
+            {(p) => (
+              <PasswordInput
+                {...p}
+                autoComplete="new-password"
+                value={confirm}
+                onChange={setConfirm}
+              />
+            )}
+          </FormRow>
+        </FormRows>
         <Check checked={agree} onChange={setAgree}>
-          {t('I agree to store my body, food and weight records in my account, and have read the')}
-          <Link to="/legal/privacy" target="_blank" className={`mx-1 ${linkClass}`}>
-            {t('privacy policy')}
-          </Link>
+          <AgreeText before={t('I agree to the')} />
         </Check>
         {human.widget}
-        {f.error && (
-          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
-            {f.error}
-          </p>
-        )}
+        <FormError>{f.error}</FormError>
         <Button
           type="submit"
           className={submitClass}
-          disabled={f.busy || !emailOk || !passwordOk || !matches || !agree || !human.token}
+          disabled={f.busy || !emailOk || !passwordOk || !matches || !agree}
         >
-          {f.busy ? t('Signing up…') : t('Sign up and start')}
-          {!f.busy && <ArrowRight />}
+          {f.busy ? t('Signing up…') : t('Sign up')}
         </Button>
       </form>
     </AuthLayout>
@@ -523,8 +521,11 @@ export function Signup() {
 }
 
 export function ResetPassword() {
-  const [email, setEmail] = useState('');
-  const [sent, setSent] = useState(false);
+  const finish = useFinish();
+  const auth = useAuth();
+  const signedIn = auth.status === 'signedIn';
+  const [email, setEmail] = useTyped('email', signedIn ? (auth.user.email ?? '') : '');
+  const [sent, setSent] = useTyped('sent', false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const human = useHumanCheck();
@@ -533,13 +534,21 @@ export function ResetPassword() {
     e.preventDefault();
     setBusy(true);
     setError('');
+    const captchaToken = await human.wait();
+    if (!captchaToken) return setBusy(false); // the check says itself what went wrong
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
       redirectTo: `${window.location.origin}/update-password`,
-      captchaToken: human.token ?? '',
+      captchaToken,
     });
     setBusy(false);
     // Same message whether or not the email exists, so accounts cannot be probed.
-    if (error && (error.code === 'over_email_send_rate_limit' || error.code === 'captcha_failed')) {
+    // No status means the request never arrived.
+    if (
+      error &&
+      (!error.status ||
+        error.code === 'over_email_send_rate_limit' ||
+        error.code === 'captcha_failed')
+    ) {
       setError(authErrorMessage(error));
       human.reset(); // each check works once
     } else setSent(true);
@@ -549,6 +558,13 @@ export function ResetPassword() {
     <AuthLayout
       title={t('Reset password')}
       subtitle={t("Enter the email you signed up with and we'll send you a reset link.")}
+      footer={
+        !signedIn && (
+          <button type="button" onClick={() => finish('/login')} className={quietLinkClass}>
+            {t('Back to log in')}
+          </button>
+        )
+      }
     >
       {sent ? (
         <Notice>
@@ -557,46 +573,112 @@ export function ResetPassword() {
           )}
         </Notice>
       ) : (
-        <form className="space-y-4" onSubmit={submit}>
-          <Field label={t('Your account email')}>
-            {(p) => <EmailInput {...p} value={email} onChange={setEmail} />}
-          </Field>
+        <form noValidate className="space-y-4" onSubmit={submit}>
+          <FormRows>
+            <FormRow outlined label={t('Your account email')} icon="mail">
+              {(p) => <EmailInput {...p} value={email} onChange={setEmail} />}
+            </FormRow>
+          </FormRows>
           {human.widget}
-          {error && (
-            <p role="alert" className="text-sm text-red-700 dark:text-red-400">
-              {error}
-            </p>
-          )}
+          <FormError>{error}</FormError>
           <Button
             type="submit"
             className={submitClass}
-            disabled={busy || !EMAIL_RE.test(email.trim()) || !human.token}
+            disabled={busy || !EMAIL_RE.test(email.trim())}
           >
             {t('Send reset link')}
           </Button>
         </form>
       )}
-      <p className="text-center text-sm">
-        <Link to="/login" className={linkClass}>
-          {t('Back to log in')}
-        </Link>
-      </p>
     </AuthLayout>
   );
 }
 
+/** One rule of a password, ticked as soon as it is met. */
+function Rule({ met, children }: { met: boolean; children: string }) {
+  return (
+    <span
+      className={`flex items-center gap-1.5 transition-colors ${met ? 'text-emerald-strong dark:text-emerald' : ''}`}
+    >
+      {met ? (
+        <Glyph name="check" className="size-4 animate-pop" strokeWidth={2.4} />
+      ) : (
+        <span aria-hidden="true" className="size-4 rounded-full ring-1 ring-slate-400 ring-inset" />
+      )}
+      {children}
+      {met && <span className="sr-only">{t('Done')}</span>}
+    </span>
+  );
+}
+
+/** The new password twice, with the rule said before anything is typed. */
+function useNewPassword() {
+  const [password, setPassword] = useTyped('new', '');
+  const [again, setAgain] = useTyped('again', '');
+  // Why the server refused the password; gone once it is changed.
+  const [refused, setRefused] = useState('');
+  const long = password.length >= 8;
+  return {
+    password,
+    ok: long && password === again,
+    refuse: setRefused,
+    fields: (
+      <>
+        <FormRow
+          outlined
+          label={t('New password')}
+          icon="lock"
+          hint={<Rule met={long}>{t('At least 8 characters')}</Rule>}
+          error={refused || null}
+          now
+        >
+          {(p) => (
+            <PasswordInput
+              {...p}
+              autoComplete="new-password"
+              value={password}
+              onChange={(v) => {
+                setPassword(v);
+                setRefused('');
+              }}
+            />
+          )}
+        </FormRow>
+        <FormRow
+          outlined
+          label={t('Confirm new password')}
+          icon="lock"
+          error={again && password !== again ? t("The passwords don't match.") : null}
+          // The first half of the right password is not a mistake yet; a wrong letter is.
+          now={!password.startsWith(again)}
+        >
+          {(p) => (
+            <PasswordInput {...p} autoComplete="new-password" value={again} onChange={setAgain} />
+          )}
+        </FormRow>
+      </>
+    ),
+  };
+}
+
+/** Problems with the new password itself; they are shown under its field. */
+const aboutPassword = (error: { code?: string | undefined }) =>
+  error.code === 'same_password' || error.code === 'weak_password';
+
+/** Opened from the link in a password-reset email: the old password is not known. */
 export function UpdatePassword() {
   const auth = useAuth();
   const navigate = useNavigate();
-  const [password, setPassword] = useState('');
+  const next = useNewPassword();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  if (DEMO) return <Navigate to="/me" replace />;
   if (auth.status === 'loading') return <Loading />;
   if (auth.status === 'signedOut') {
     return (
       <AuthLayout title={t('Link expired')}>
-        <p className="text-sm">
+        <p className="text-center">
           {t('This reset link has been used or has expired. Please request a new one.')}
         </p>
         <Link to="/reset-password" className={linkClass}>
@@ -608,44 +690,109 @@ export function UpdatePassword() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (password.length < 8) return;
+    if (!next.ok) return;
     setBusy(true);
-    const { error } = await supabase.auth.updateUser({ password });
+    setError('');
+    const { error } = await supabase.auth.updateUser({ password: next.password });
     setBusy(false);
-    if (error) return setError(authErrorMessage(error));
-    clearRecovering();
-    navigate('/', { replace: true });
+    if (error) return (aboutPassword(error) ? next.refuse : setError)(authErrorMessage(error));
+    void navigate('/', { replace: true });
   };
 
   return (
-    <AuthLayout title={isRecovering() ? t('Set a new password') : t('Change password')}>
-      <form className="space-y-4" onSubmit={submit}>
-        <Field
-          label={t('New password')}
-          error={password && password.length < 8 ? t('Use at least 8 characters.') : null}
-        >
-          {(p) => (
-            <>
-              <PasswordInput
-                {...p}
-                autoComplete="new-password"
-                value={password}
-                onChange={setPassword}
-              />
-              <PasswordHint value={password} />
-            </>
-          )}
-        </Field>
-        {error && (
-          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
-            {error}
-          </p>
-        )}
-        <Button type="submit" className={submitClass} disabled={busy || password.length < 8}>
+    <AuthLayout title={t('Set a new password')}>
+      <form noValidate className="space-y-4" onSubmit={submit}>
+        <FormRows>{next.fields}</FormRows>
+        <FormError>{error}</FormError>
+        <Button type="submit" className={submitClass} disabled={busy || !next.ok}>
           {t('Save new password')}
         </Button>
       </form>
     </AuthLayout>
+  );
+}
+
+/** Me → Change password: the current one is checked first. */
+export function ChangePassword() {
+  const toast = useToast();
+  const goBack = useGoBack('/me');
+  const auth = useAuth();
+  const human = useHumanCheck();
+  const next = useNewPassword();
+  const [current, setCurrent] = useState('');
+  const [wrong, setWrong] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (auth.status === 'loading') return <Loading />;
+  if (DEMO || auth.status === 'signedOut') return <Navigate to="/me" replace />;
+  const email = auth.user.email ?? '';
+  const ready = current !== '' && next.ok;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!ready || busy) return;
+    setBusy(true);
+    setError('');
+    const captchaToken = await human.wait();
+    if (!captchaToken) return setBusy(false); // the check says itself what went wrong
+    const check = await supabase.auth.signInWithPassword({
+      email,
+      password: current,
+      options: { captchaToken },
+    });
+    const { error } = check.error
+      ? check
+      : await supabase.auth.updateUser({ password: next.password, current_password: current });
+    setBusy(false);
+    if (error) {
+      human.reset(); // each check works once
+      if (error.code === 'invalid_credentials') setWrong(true);
+      else (aboutPassword(error) ? next.refuse : setError)(authErrorMessage(error));
+      return;
+    }
+    toast({ text: t('Password updated. Your other devices are logged out.') });
+    goBack();
+  };
+
+  return (
+    <div className="space-y-6">
+      <PageTitle back={<BackButton fallback="/me" />}>{t('Change password')}</PageTitle>
+      <form noValidate className="space-y-4" onSubmit={submit}>
+        <div>
+          <FormRow
+            outlined
+            label={t('Current password')}
+            icon="key"
+            now
+            error={wrong ? t('Your current password is not right.') : null}
+          >
+            {(p) => (
+              <PasswordInput
+                {...p}
+                autoComplete="current-password"
+                value={current}
+                onChange={(v) => {
+                  setCurrent(v);
+                  setWrong(false);
+                }}
+              />
+            )}
+          </FormRow>
+          <Link to="/reset-password" className={`${quietLinkClass} px-1 text-sm`}>
+            {t('Forgot password?')}
+          </Link>
+        </div>
+        <FormRows>{next.fields}</FormRows>
+        {human.widget}
+        <FormError>{error}</FormError>
+        <Button type="submit" className={submitClass} disabled={busy || !ready}>
+          {busy ? t('Saving…') : t('Save new password')}
+        </Button>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          {t('Saving logs you out on your other devices.')}
+        </p>
+      </form>
+    </div>
   );
 }
 

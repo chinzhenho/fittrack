@@ -1,97 +1,61 @@
-import { KCAL_PER_G, type Goal, type Plan } from '@fittrack/engine';
+import type { Plan } from '@fittrack/engine';
 import { Link } from 'react-router';
-import { Bar } from '../components/ui';
-import { fmt1, fmtInt } from '../lib/format';
-import { clampMessage, GOAL_LABELS, warningMessage } from '../lib/messages';
+import { Count } from '../components/Count';
+import { fmtInt } from '../lib/format';
 import { t } from '../lib/i18n';
+import { clampMessage, warningMessage } from '../lib/messages';
 
-export function PlanSummary({ plan, goal }: { plan: Plan; goal: Goal }) {
+/** The finished plan: calories a day, the three nutrients, and anything that limited it. */
+export function PlanSummary({ plan }: { plan: Plan }) {
   const { macros, caloriesKcal } = plan;
-  const delta = Math.round(plan.appliedDeltaKcal);
-  const rows = [
-    {
-      name: t('Protein'),
-      g: macros.proteinG,
-      kcal: macros.proteinG * KCAL_PER_G.protein,
-      color: 'bg-emerald-strong dark:bg-emerald',
-    },
-    {
-      name: t('Carbs'),
-      g: macros.carbsG,
-      kcal: macros.carbsG * KCAL_PER_G.carbs,
-      color: 'bg-[#b5793a] dark:bg-[#e8b978]',
-    },
-    {
-      name: t('Fat'),
-      g: macros.fatG,
-      kcal: macros.fatG * KCAL_PER_G.fat,
-      color: 'bg-[#b8664f] dark:bg-[#e69a8a]',
-    },
-  ];
   const notes = [
     ...plan.clamps.map((c) => clampMessage(c, plan.calorieFloorKcal)),
     ...plan.warnings.map(warningMessage),
   ];
-
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl bg-navy p-5 text-white dark:bg-slate-700 dark:ring-1 dark:ring-emerald/40">
-        <p className="text-sm text-slate-300">
-          {GOAL_LABELS[goal]} {t('· daily calorie target (estimate)')}
-        </p>
-        <p className="mt-1 text-5xl font-semibold tracking-tight">
-          {fmtInt(caloriesKcal)}
-          <span className="ml-2 text-xl font-normal text-slate-300">{t('kcal')}</span>
-        </p>
-        <p className="mt-2 text-sm text-slate-300">
-          {delta === 0
-            ? t('About your estimated maintenance calories')
-            : delta < 0
-              ? t('About {v1} kcal below estimated maintenance', { v1: fmtInt(-delta) })
-              : t('About {v1} kcal above estimated maintenance', { v1: fmtInt(delta) })}
-        </p>
-      </div>
-      <ul className="space-y-3">
-        {rows.map((r) => (
-          <li key={r.name}>
-            <div className="flex items-baseline justify-between text-sm">
-              <span>{r.name}</span>
-              <span>
-                <span className="font-semibold">{r.g} g</span>
-                <span className="text-slate-600 dark:text-slate-300">
-                  {' '}
-                  · {Math.round((r.kcal / caloriesKcal) * 100)}%
-                </span>
-              </span>
-            </div>
-            <Bar value={r.kcal} max={caloriesKcal} color={r.color} />
-          </li>
-        ))}
-      </ul>
-      <p className="text-xs text-slate-600 dark:text-slate-300">
-        {t(
-          'Protein is {perKg} g/kg × {ref} kg reference weight. BMR about {bmr} kcal, TDEE about {tdee} kcal.',
-          {
-            perKg: macros.proteinGPerKg,
-            ref: fmt1(macros.referenceWeightKg),
-            bmr: fmtInt(plan.bmrKcal),
-            tdee: fmtInt(plan.tdeeKcal),
-          },
-        )}{' '}
-        <Link to="/how-we-calculate" className="underline">
-          {t('How we calculate')}
-        </Link>
+    <div className="space-y-5 text-center">
+      <p className="text-slate-600 dark:text-slate-300">
+        {t("Based on your answers, here's your daily calorie target.")}
       </p>
+      <section aria-label={t('Daily calories')} className="rounded-2xl bg-mint px-4 py-5">
+        <p className="text-emerald-strong dark:text-emerald">
+          <Count value={caloriesKcal} className="num text-[2.75rem] leading-none font-bold" />{' '}
+          <span className="text-[1.375rem] font-semibold">{t('kcal')}</span>
+        </p>
+        <p className="mt-1 text-sm">{t('per day')}</p>
+      </section>
+      <dl className="grid grid-cols-3 divide-x divide-slate-200 dark:divide-white/15">
+        {(
+          [
+            [t('Protein'), macros.proteinG, 'bg-protein'],
+            [t('Carbs'), macros.carbsG, 'bg-carbs'],
+            [t('Fat'), macros.fatG, 'bg-fat'],
+          ] as const
+        ).map(([name, g, color]) => (
+          <div key={name}>
+            <dt className="flex items-center justify-center gap-1.5 text-sm text-slate-600 dark:text-slate-300">
+              <span aria-hidden="true" className={`size-2 rounded-full ${color}`} />
+              {name}
+            </dt>
+            <dd className="text-[1.1875rem] font-semibold tabular-nums">{fmtInt(g)} g</dd>
+          </div>
+        ))}
+      </dl>
       {notes.length > 0 && (
-        <ul className="space-y-2 text-sm leading-relaxed">
+        <ul className="space-y-2 text-left text-sm text-slate-600 dark:text-slate-300">
           {notes.map((n) => (
-            <li key={n} className="flex gap-2">
-              <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-emerald" />
-              {n}
-            </li>
+            <li key={n}>{n}</li>
           ))}
         </ul>
       )}
+      {/* A tab of its own: the answers given so far would be lost by leaving. */}
+      <Link
+        to="/how-we-calculate"
+        target="_blank"
+        className="inline-flex min-h-11 items-center text-sm text-emerald-strong dark:text-emerald"
+      >
+        {t('How we calculate')}
+      </Link>
     </div>
   );
 }

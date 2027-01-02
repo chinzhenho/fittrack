@@ -1,7 +1,7 @@
 import { addDays } from '@fittrack/engine';
 import type { AppState } from '../data/types';
 
-// Logging streaks. Medals and records are in trophies.ts.
+// Logging streaks.
 
 /** Dates (YYYY-MM-DD, ascending) with at least one food entry. */
 export function loggedDates(s: AppState): string[] {

@@ -8,9 +8,26 @@ import { BUILT_IN_FOODS } from '../data/foods';
 import type { Food, Nutrients } from '../data/types';
 import { nutrientsFor } from './nutrition';
 
+/** How people count food; the AI picks one for each item. */
+export const FOOD_UNITS = [
+  'bowl',
+  'plate',
+  'cup',
+  'glass',
+  'piece',
+  'slice',
+  'stick',
+  'spoon',
+] as const;
+export type FoodUnit = (typeof FOOD_UNITS)[number];
+
 export interface AiFoodItem {
   name: string;
+  nameZh?: string;
   grams: number;
+  /** `grams` in everyday words: so many of this unit. Both or neither. */
+  unit?: FoodUnit;
+  count?: number;
   /** Id of a BUILT_IN_FOODS entry when the model says it matches; otherwise absent. */
   matchId?: string;
   /** Model's own estimate for `grams`, used only when there is no database match. */
@@ -49,7 +66,11 @@ Work through these steps silently, then answer with the JSON only.
 
 For every item give:
 - name_zh: short English name (keep common Malay dish names, e.g. "Nasi lemak (fried chicken)")
+- name_cn: the same name in Simplified Chinese as used in Malaysia, e.g. "椰浆饭（炸鸡）"
 - grams: estimated edible weight in grams
+- unit: how a person would count it: ${FOOD_UNITS.join(', ')}; "" when none fits
+  (gravy, sauce, loose vegetables)
+- count: how many of that unit the grams are, e.g. 0.5, 1 or 6 (satay sticks)
 - match_id: the id from the list below ONLY if the item is clearly that same dish; otherwise ""
 - kcal, protein_g, carbs_g, fat_g: your estimate for that amount
 If the photo is not food, set is_food to false and return no items.
@@ -84,7 +105,10 @@ export const AI_RESPONSE_SCHEMA = {
         type: 'OBJECT',
         properties: {
           name_zh: { type: 'STRING' },
+          name_cn: { type: 'STRING' },
           grams: { type: 'NUMBER' },
+          unit: { type: 'STRING' },
+          count: { type: 'NUMBER' },
           match_id: { type: 'STRING' },
           kcal: { type: 'NUMBER' },
           protein_g: { type: 'NUMBER' },
@@ -99,6 +123,11 @@ export const AI_RESPONSE_SCHEMA = {
 } as const;
 
 const KNOWN_IDS = new Set(BUILT_IN_FOODS.map((f) => f.id));
+/** Halves up to two, whole ones above; more than ten are not counted one by one. */
+function countOf(v: number): number | undefined {
+  const n = v > 2 ? Math.round(v) : Math.round(v * 2) / 2;
+  return n >= 0.5 && n <= 10 ? n : undefined;
+}
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
 
 /**
@@ -120,6 +149,7 @@ export function normalizeAiResult(raw: unknown, model: string): AiFoodResult | n
     if (typeof it !== 'object' || it === null) continue;
     const o = it as Record<string, unknown>;
     const name = typeof o.name_zh === 'string' ? o.name_zh.trim().slice(0, 40) : '';
+    const nameZh = typeof o.name_cn === 'string' ? o.name_cn.trim().slice(0, 40) : '';
     const grams = Math.round(num(o.grams));
     const p = num(o.protein_g);
     const c = num(o.carbs_g);
@@ -131,9 +161,13 @@ export function normalizeAiResult(raw: unknown, model: string): AiFoodResult | n
     const atwater = 4 * p + 4 * c + 9 * f;
     if (atwater > 0 && Math.abs(kcal - atwater) / atwater > 0.35) kcal = atwater;
     const matchId = typeof o.match_id === 'string' && KNOWN_IDS.has(o.match_id) ? o.match_id : '';
+    const unit = FOOD_UNITS.find((u) => u === o.unit);
+    const count = countOf(num(o.count));
     items.push({
       name,
+      ...(nameZh && { nameZh }),
       grams,
+      ...(unit && count && { unit, count }),
       ...(matchId && { matchId }),
       nutrients: { kcal, proteinG: p, carbsG: c, fatG: f },
     });
@@ -154,6 +188,7 @@ export function foodForAiItem(item: AiFoodItem, model: string): Food {
   return {
     id: `ai-${item.name}`,
     name: item.name,
+    ...(item.nameZh && { nameZh: item.nameZh }),
     nameEn: item.name,
     aliases: [],
     per100g: { kcal: n.kcal * k, proteinG: n.proteinG * k, carbsG: n.carbsG * k, fatG: n.fatG * k },

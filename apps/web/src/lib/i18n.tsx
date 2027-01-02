@@ -62,6 +62,9 @@ export function t(en: string, vars?: Vars): string {
   return vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s;
 }
 
+/** Between two sentences: English has a space, Chinese full stops bring their own. */
+export const gap = () => (current === 'zh' ? '' : ' ');
+
 /** Like t(), but placeholders may be elements, e.g. bold numbers. */
 export function tn(en: string, vars: Record<string, ReactNode>): ReactNode {
   const s = current === 'zh' ? (ZH[en] ?? en) : en;

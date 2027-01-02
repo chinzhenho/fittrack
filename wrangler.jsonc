@@ -19,8 +19,9 @@
   // for being inactive.
   "triggers": { "crons": ["0 3 * * *"] },
   "vars": {
-    // Free-tier Gemini models, tried in order; each has its own daily quota.
-    "GEMINI_MODELS": "gemini-3.8-flash,gemini-3.6-flash,gemini-3-flash-preview,gemini-3.5-flash-lite,gemini-3.1-flash-lite",
+    // Free-tier Gemini models, tried in order; each has its own daily quota. The quick
+    // Flash-Lite comes second, so it steps in when the first one is slow or used up.
+    "GEMINI_MODELS": "gemini-3.8-flash,gemini-3.5-flash-lite,gemini-3.6-flash,gemini-3-flash-preview,gemini-3.1-flash-lite",
     // Most calls a day per model, set just under each free quota (Gemini free tier:
     // 20 a day for the Flash models, 500 for Flash-Lite; Workers AI: 10,000 neurons a
     // day shared, kept low on purpose). A model missing here is never called.

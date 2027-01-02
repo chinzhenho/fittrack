@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addTarget, answerDayCheck, dismissInsight, logFood, setWeightOn } from '../data/actions';
+import { addTarget, answerDayCheck, logFood, setWeightOn } from '../data/actions';
 import { emptyState, type AppState, type Food, type MealType, type Profile } from '../data/types';
-import { insightKey, insightsFor } from './insights';
 import { mondayOf, weeklySummary } from './weekly';
 
 // 100 g = 100 kcal and 10 g protein, so grams map straight to numbers.
@@ -113,7 +112,8 @@ describe('weekly summary', () => {
     expect(w.withinTargetDays).toBe(1);
     expect(w.proteinJudgedDays).toBe(3);
     expect(w.proteinMetDays).toBe(2); // 100 g on the 1000 kcal day is below 120 g
-    expect(w.avgKcal).toBe((2000 + 1000 + 2500 + 2000) / 4);
+    // Unfinished today is left out of the average.
+    expect(w.avgKcal).toBeCloseTo((2000 + 1000 + 2500) / 3);
     expect(w.avgCompleteKcal).toBeCloseTo((2000 + 1000 + 2500) / 3);
     expect(w.weight?.change).toBeCloseTo(-0.6);
   });
@@ -121,46 +121,6 @@ describe('weekly summary', () => {
   it('never rewards eating far below the target', () => {
     const s = complete(base(), ['2026-10-12'], 1300);
     expect(weeklySummary(s, '2026-10-12', TODAY, TODAY).withinTargetDays).toBe(0);
-  });
-});
-
-describe('insights', () => {
-  it('scenario A: only asks for more records, with no numbers made up', () => {
-    const list = insightsFor(base(), TODAY);
-    expect(list.map((i) => i.id)).toEqual(['few_logs']);
-    expect(list[0]?.data).toContain('on 0 days');
-  });
-
-  it('warns about eating below the safety floor before anything else', () => {
-    const list = insightsFor(complete(base(), MON_TUE_WED, 1100), TODAY);
-    expect(list[0]?.id).toBe('kcal_below_floor');
-    expect(list[0]?.tone).toBe('care');
-  });
-
-  it('scenario D: calorie wording follows the goal', () => {
-    for (const goal of ['fat_loss', 'maintain'] as const) {
-      const ids = insightsFor(complete(base(goal), MON_TUE_WED, 2600), TODAY).map((i) => i.id);
-      expect(ids).toContain('kcal_above');
-    }
-    for (const goal of ['muscle_gain', 'weight_gain'] as const) {
-      const high = insightsFor(complete(base(goal), MON_TUE_WED, 2600), TODAY).map((i) => i.id);
-      expect(high).not.toContain('kcal_above');
-      const low = insightsFor(complete(base(goal), MON_TUE_WED, 1600), TODAY).map((i) => i.id);
-      expect(low).toContain('kcal_below_gain');
-    }
-  });
-
-  it('dismissing hides an insight for the rest of the week only', () => {
-    const s = dismissInsight(base(), insightKey('few_logs', TODAY));
-    expect(insightsFor(s, TODAY)).toEqual([]);
-    expect(insightsFor(s, '2026-10-19').map((i) => i.id)).toEqual(['few_logs']);
-  });
-
-  it('hides insights with calories or weight when numbers are hidden', () => {
-    const s = complete(base(), MON_TUE_WED, 1100);
-    const hidden: AppState = { ...s, profile: { ...s.profile!, hideNumbers: true } };
-    expect(insightsFor(s, TODAY).some((i) => i.numeric)).toBe(true);
-    expect(insightsFor(hidden, TODAY).some((i) => i.numeric)).toBe(false);
   });
 });
 

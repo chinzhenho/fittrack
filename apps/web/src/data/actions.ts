@@ -62,6 +62,7 @@ export function logFood(
     ...(label && { label }),
     foodId: args.food.id,
     name: args.food.name,
+    ...(args.food.nameZh && { nameZh: args.food.nameZh }),
     grams: args.grams,
     nutrients: nutrientsFor(args.food.per100g, args.grams),
     sourceRef: args.food.sourceRef,
@@ -105,12 +106,20 @@ export function editMeal(
   };
 }
 
-export function removeMeal(s: AppState, id: string): AppState {
-  return { ...s, meals: s.meals.filter((m) => m.id !== id) };
+/** Notes ids as deleted, or as brought back, for the next merge with another device. */
+function mark(s: AppState, ids: string[], gone: boolean, now: number): AppState {
+  if (ids.length === 0) return s;
+  const at = gone ? now : -now;
+  return { ...s, removed: { ...s.removed, ...Object.fromEntries(ids.map((id) => [id, at])) } };
 }
 
-export function restoreMeal(s: AppState, item: MealItem): AppState {
-  return s.meals.some((m) => m.id === item.id) ? s : { ...s, meals: [...s.meals, item] };
+export function removeMeal(s: AppState, id: string, now = Date.now()): AppState {
+  return mark({ ...s, meals: s.meals.filter((m) => m.id !== id) }, [id], true, now);
+}
+
+export function restoreMeal(s: AppState, item: MealItem, now = Date.now()): AppState {
+  if (s.meals.some((m) => m.id === item.id)) return s;
+  return mark({ ...s, meals: [...s.meals, item] }, [item.id], false, now);
 }
 
 export function addCustomFood(s: AppState, food: Food): AppState {
@@ -135,18 +144,24 @@ export function answerDayCheck(s: AppState, date: string, ateLess: boolean): App
 }
 
 /** Records the weight for one day, replacing any earlier entry on that day. */
-export function setWeightOn(s: AppState, entry: WeightEntry): AppState {
-  return { ...s, weights: [...s.weights.filter((w) => w.date !== entry.date), entry] };
+export function setWeightOn(s: AppState, entry: WeightEntry, now = Date.now()): AppState {
+  const replaced = s.weights.filter((w) => w.date === entry.date && w.id !== entry.id);
+  const next = { ...s, weights: [...s.weights.filter((w) => w.date !== entry.date), entry] };
+  return mark(
+    mark(
+      next,
+      replaced.map((w) => w.id),
+      true,
+      now,
+    ),
+    s.removed?.[entry.id] ? [entry.id] : [],
+    false,
+    now,
+  );
 }
 
-export function removeWeight(s: AppState, id: string): AppState {
-  return { ...s, weights: s.weights.filter((w) => w.id !== id) };
-}
-
-export function dismissInsight(s: AppState, key: string): AppState {
-  return s.dismissedInsights.includes(key)
-    ? s
-    : { ...s, dismissedInsights: [...s.dismissedInsights, key] };
+export function removeWeight(s: AppState, id: string, now = Date.now()): AppState {
+  return mark({ ...s, weights: s.weights.filter((w) => w.id !== id) }, [id], true, now);
 }
 
 export function keepTarget(s: AppState, date: string): AppState {
@@ -159,9 +174,14 @@ export function keepTarget(s: AppState, date: string): AppState {
  * Removes every health record (food, weight, water, habits and their settings) but keeps
  * the profile, the plan with its target history, and the user's own foods.
  */
-export function clearHealthRecords(s: AppState): AppState {
+export function clearHealthRecords(s: AppState, now = Date.now()): AppState {
   return {
-    ...s,
+    ...mark(
+      s,
+      [...s.meals, ...s.weights].map((x) => x.id),
+      true,
+      now,
+    ),
     meals: [],
     weights: [],
     completeDays: [],
@@ -170,8 +190,4 @@ export function clearHealthRecords(s: AppState): AppState {
     adaptiveKeptOn: [],
     monthlyJoined: [],
   };
-}
-
-export function joinMonthlyChallenge(s: AppState, month: string): AppState {
-  return s.monthlyJoined.includes(month) ? s : { ...s, monthlyJoined: [...s.monthlyJoined, month] };
 }

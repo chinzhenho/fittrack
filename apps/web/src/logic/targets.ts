@@ -37,6 +37,20 @@ export function planFor(profile: Profile, weightKg: number, onDate: string): Pla
   });
 }
 
+/**
+ * The plan for a saved profile. A goal weight that has been reached would be refused as a new
+ * goal; it changes no number in the plan, so it is left out and the plan can still be made.
+ */
+export function planForSaved(profile: Profile, weightKg: number, onDate: string): PlanResult {
+  const goalKg = profile.targetWeightKg;
+  const reached =
+    goalKg !== undefined && (profile.goal === 'fat_loss' ? weightKg <= goalKg : weightKg >= goalKg);
+  if (!reached) return planFor(profile, weightKg, onDate);
+  const rest: Profile = { ...profile };
+  delete rest.targetWeightKg;
+  return planFor(rest, weightKg, onDate);
+}
+
 export function targetFromPlan(
   plan: Extract<PlanResult, { ok: true }>['plan'],
   meta: Pick<TargetVersion, 'id' | 'effectiveFrom' | 'createdAt' | 'reason'>,

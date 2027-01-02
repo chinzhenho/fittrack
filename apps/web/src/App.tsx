@@ -13,10 +13,20 @@ import { useAuth } from './data/auth';
 import { useAppState } from './data/store';
 import { useSync } from './data/sync';
 import { getLang, setLang, useLang } from './lib/i18n';
+import { usePageMotion } from './lib/motion';
+import { useRememberPages } from './lib/nav';
 import { AddFood } from './pages/AddFood';
-import { Loading, Login, ResetPassword, Signup, UpdatePassword, Welcome } from './pages/Auth';
-import { Diary } from './pages/Diary';
-import { Credits, Disclaimer, Faq, HowWeCalculate, Privacy } from './pages/Info';
+import {
+  ChangePassword,
+  Loading,
+  Login,
+  ResetPassword,
+  Signup,
+  UpdatePassword,
+  Welcome,
+} from './pages/Auth';
+import { Credits, Disclaimer, HowWeCalculate } from './pages/Info';
+import { Privacy, Terms } from './pages/Legal';
 import { Report } from './pages/Report';
 import { Me } from './pages/Me';
 import { Onboarding } from './pages/Onboarding';
@@ -25,11 +35,18 @@ import { Today } from './pages/Today';
 
 /** A new page starts at the top. Back/forward keeps the place, and #links scroll to their section. */
 export function ScrollToTop() {
+  useRememberPages();
   const { pathname, hash } = useLocation();
   const type = useNavigationType();
   useLayoutEffect(() => {
     if (type !== 'POP' && !hash) window.scrollTo(0, 0);
   }, [pathname]);
+  return null;
+}
+
+/** Page changes slide or fade (see lib/motion.ts). After the routes, so the new page is there. */
+function PageMotion() {
+  usePageMotion();
   return null;
 }
 
@@ -64,6 +81,12 @@ function WelcomeGate() {
   return entry === '/onboarding' ? <Navigate to="/onboarding" replace /> : <Welcome />;
 }
 
+/** The diary is now part of the day page; old links and bookmarks still open the right day. */
+function DiaryRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`/today${search}`} replace />;
+}
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -76,8 +99,9 @@ export function AppRoutes() {
       <Route path="/how-we-calculate" element={<HowWeCalculate />} />
       <Route path="/legal/disclaimer" element={<Disclaimer />} />
       <Route path="/legal/privacy" element={<Privacy />} />
+      <Route path="/legal/terms" element={<Terms />} />
       <Route path="/legal/credits" element={<Credits />} />
-      <Route path="/help/faq" element={<Faq />} />
+      <Route path="/help/faq" element={<Navigate to="/me/help" replace />} />
       <Route
         path="/me/report"
         element={
@@ -94,14 +118,23 @@ export function AppRoutes() {
         }
       >
         <Route path="/today" element={<Today />} />
-        <Route path="/diary" element={<Diary />} />
+        <Route path="/diary" element={<DiaryRedirect />} />
         <Route path="/diary/add" element={<AddFood />} />
         <Route path="/progress" element={<Progress />} />
-        <Route path="/me" element={<Me />} />
-        <Route path="/me/plan" element={<Me mode="plan" />} />
-        <Route path="/me/profile" element={<Me mode="profile" />} />
-        <Route path="/me/body" element={<Me mode="body" />} />
-        <Route path="/me/targets" element={<Me mode="targets" />} />
+        {/* The keys: each page starts from the saved profile, not from another page's draft. */}
+        <Route path="/me" element={<Me key="me" />} />
+        <Route path="/me/plan" element={<Me key="plan" mode="plan" />} />
+        <Route path="/me/profile" element={<Me key="profile" mode="profile" />} />
+        <Route path="/me/body" element={<Navigate to="/me/plan" replace />} />
+        <Route path="/me/targets" element={<Me key="targets" mode="targets" />} />
+        <Route path="/me/weights" element={<Me key="weights" mode="weights" />} />
+        <Route path="/me/reminders" element={<Me key="reminders" mode="reminders" />} />
+        <Route path="/me/data" element={<Me key="data" mode="data" />} />
+        <Route path="/me/about" element={<Me key="about" mode="about" />} />
+        <Route path="/me/password" element={<ChangePassword />} />
+        <Route path="/me/help" element={<Me key="help" mode="help" />} />
+        {/* Settings are part of Me now; old links still work. */}
+        <Route path="/me/settings" element={<Navigate to="/me" replace />} />
       </Route>
       <Route path="*" element={<Navigate to="/today" replace />} />
     </Routes>
@@ -120,6 +153,7 @@ export function App() {
       <ScrollToTop />
       <ToastProvider>
         <AppRoutes key={lang} />
+        <PageMotion />
       </ToastProvider>
     </BrowserRouter>
   );

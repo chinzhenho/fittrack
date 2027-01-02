@@ -3,10 +3,10 @@ import { update } from '../data/store';
 import type { AppState } from '../data/types';
 import { formatDay } from '../lib/dates';
 import { fmtInt } from '../lib/format';
-import { t } from '../lib/i18n';
+import { gap, t } from '../lib/i18n';
 import { sumNutrients, mealsOn } from '../logic/nutrition';
 import { useToast } from './Toast';
-import { Button } from './ui';
+import { Button, Card } from './ui';
 
 /**
  * Asks about days logged at under half the usual intake: did the user eat less, or
@@ -30,17 +30,18 @@ export function DayCheck({
       {dates.map((d) => {
         const kcal = sumNutrients(mealsOn(s.meals, d)).kcal;
         return (
-          <div key={d} className="rounded-[18px] bg-[#fbf3e8] p-4 dark:bg-amber-500/10">
-            <p className="font-semibold">
+          <Card key={d}>
+            <p className="text-[1.0625rem] leading-snug font-semibold">
               {t('{day}: did you eat less than usual?', { day: formatDay(d, today) })}
             </p>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
               {hide
                 ? t('You logged much less than usual that day.')
-                : t('You logged {kcal} kcal, much less than usual.', { kcal: fmtInt(kcal) })}{' '}
+                : t('You logged {kcal} kcal, much less than usual.', { kcal: fmtInt(kcal) })}
+              {gap()}
               {t('If some food is missing, we leave the day out so your target stays right.')}
             </p>
-            <div className="mt-3 flex gap-2">
+            <div className="mt-4 flex max-w-lg gap-2">
               <Button
                 variant="secondary"
                 className="flex-1"
@@ -61,7 +62,7 @@ export function DayCheck({
                 {t('I ate less')}
               </Button>
             </div>
-          </div>
+          </Card>
         );
       })}
     </section>

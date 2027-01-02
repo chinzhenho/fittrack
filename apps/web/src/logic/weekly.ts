@@ -24,7 +24,7 @@ export interface WeeklySummary {
   dayCount: number;
   loggedDays: number;
   completeDays: number;
-  /** Average kcal over days with any record; null with no records. */
+  /** Average kcal over days with any record, without unfinished today; null with no records. */
   avgKcal: number | null;
   avgProteinG: number | null;
   /** Average kcal over complete days only (used for calorie insights). */
@@ -62,13 +62,19 @@ export function weeklySummary(
   let proteinJudged = 0;
   let within = 0;
   let completeKcal = 0;
+  let averaged = 0;
+  // Today is not over and would pull the averages down, unless it is all there is.
+  const onlyToday = !days.some((d) => d !== today && s.meals.some((m) => m.date === d));
   for (const d of days) {
     const meals = mealsOn(s.meals, d);
     if (meals.length === 0) continue;
     loggedDays++;
     const n = sumNutrients(meals);
-    kcalSum += n.kcal;
-    proteinSum += n.proteinG;
+    if (d !== today || onlyToday) {
+      averaged++;
+      kcalSum += n.kcal;
+      proteinSum += n.proteinG;
+    }
     if (!isCompleteDay(s, d, today)) continue;
     complete++;
     completeKcal += n.kcal;
@@ -95,8 +101,8 @@ export function weeklySummary(
     dayCount: days.length,
     loggedDays,
     completeDays: complete,
-    avgKcal: loggedDays ? kcalSum / loggedDays : null,
-    avgProteinG: loggedDays ? proteinSum / loggedDays : null,
+    avgKcal: averaged ? kcalSum / averaged : null,
+    avgProteinG: averaged ? proteinSum / averaged : null,
     avgCompleteKcal: complete ? completeKcal / complete : null,
     proteinMetDays: proteinMet,
     proteinJudgedDays: proteinJudged,

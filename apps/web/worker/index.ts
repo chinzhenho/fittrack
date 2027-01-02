@@ -15,8 +15,11 @@
 //    counts the call against AI_DAILY_LIMITS (set just under each free quota, in the
 //    provider's own day), so no model is ever used past its free quota. Only models whose published input schema
 //    takes an image are listed: a text-only model would invent a meal it cannot see.
-//    A 55 s overall deadline stops the chain.
+//    The next model starts as soon as one fails, or beside it after 8 s without an answer;
+//    the first good answer is used and the others are stopped. 45 s is the longest wait.
 // 3. The answer is validated (normalizeAiResult) before it reaches the browser.
+// When no answer comes back, the 503 carries a short `reason` (never a key or a secret,
+// e.g. "limit-secret-missing" or "gemini-3.8-flash:429") so the cause can be found.
 // The Gemini key is a Worker secret (GEMINI_API_KEY) and never reaches the browser.
 
 import {
@@ -29,30 +32,35 @@ import {
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   AI?: { run(model: string, input: unknown): Promise<unknown> };
-  GEMINI_API_KEY?: string;
+  GEMINI_API_KEY?: string | undefined;
   GEMINI_MODELS?: string;
   /** JSON {model: most calls a day}; models not listed are never called. */
   AI_DAILY_LIMITS?: string;
   /** Proves to the limit functions that the call comes from this Worker (secret). */
-  AI_LIMIT_SECRET?: string;
+  AI_LIMIT_SECRET?: string | undefined;
   SUPABASE_URL: string;
   SUPABASE_KEY: string;
 }
 
 const MAX_IMAGE_BASE64 = 2_000_000; // about 1.5 MB of JPEG; the app sends ~150 KB
-const DEADLINE_MS = 55_000;
+/** Smaller than any real photo. */
+const MIN_IMAGE_BASE64 = 1_000;
+const DEADLINE_MS = 45_000;
+/** A model that has not answered by now gets company: the next one starts beside it. */
+const NEXT_AFTER_MS = 8_000;
 const JSON_SHAPE =
-  'Answer with JSON only, in this shape: {"is_food":true,"confidence":"medium","items":[{"name_zh":"","grams":0,"match_id":"","kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0}]}';
+  'Answer with JSON only, in this shape: {"is_food":true,"confidence":"medium","items":[{"name_zh":"","name_cn":"","grams":0,"unit":"","count":1,"match_id":"","kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0}]}';
 
 /**
- * Thinking level per Gemini model (Gemini API docs, "Controlling thinking"). Portion
- * estimation improves with more reasoning; models not listed keep their default.
+ * Thinking level per Gemini model (Gemini API docs, "Thinking"). 'high' made people wait far
+ * too long; most calories come from the food database anyway, so a short look is enough.
+ * Models not listed keep their default.
  */
-const GEMINI_THINKING: Record<string, 'high'> = {
-  'gemini-3.8-flash': 'high',
-  'gemini-3.6-flash': 'high',
-  'gemini-3-flash-preview': 'high',
-  'gemini-3.5-flash-lite': 'high',
+const GEMINI_THINKING: Record<string, 'low'> = {
+  'gemini-3.8-flash': 'low',
+  'gemini-3.6-flash': 'low',
+  'gemini-3-flash-preview': 'low',
+  'gemini-3.5-flash-lite': 'low',
 };
 
 /**
@@ -119,7 +127,7 @@ function dailyLimits(env: Env): Record<string, number> {
 /**
  * Asks Supabase (public.use_ai_model) to count one call to `model` for today in the
  * provider's own day: Gemini quotas reset at midnight Pacific time, Workers AI at
- * midnight UTC. False when the model has reached its limit (or has none set), so the
+ * midnight UTC. Returns true, or a short reason when the model has reached its limit (or has none set), so the
  * Worker never calls a model past its free quota. Before the SQL exists in the
  * database, models are tried as before and the providers' own quotas stop them.
  */
@@ -128,9 +136,9 @@ async function reserveModel(
   token: string,
   model: string,
   limits: Record<string, number>,
-): Promise<boolean> {
+): Promise<true | string> {
   const limit = limits[model];
-  if (!limit) return false;
+  if (!limit) return 'no-limit-set';
   const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/use_ai_model`, {
     method: 'POST',
     headers: limitHeaders(env, token),
@@ -142,9 +150,10 @@ async function reserveModel(
   });
   if (!res.ok) {
     const err = (await res.json().catch(() => ({}))) as { code?: string };
-    return err.code === 'PGRST202'; // function not created yet
+    if (err.code === 'PGRST202') return true; // function not created yet
+    return `db-${err.code ?? res.status}`;
   }
-  return (await res.json()) === true;
+  return (await res.json()) === true || 'daily-limit';
 }
 
 async function foodPhoto(request: Request, env: Env): Promise<Response> {
@@ -152,11 +161,16 @@ async function foodPhoto(request: Request, env: Env): Promise<Response> {
   const token = request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1];
   if (!token) return json(401, { error: 'login' });
 
+  if (Number(request.headers.get('content-length') ?? 0) > MAX_IMAGE_BASE64 + 10_000)
+    return json(400, { error: 'bad_image' });
+
   let image: string;
   let prompt: string;
   try {
     const body = (await request.json()) as { image?: unknown; hint?: unknown };
+    // Only a JPEG, which is all the app sends: junk would use up the models' daily calls.
     if (typeof body.image !== 'string' || body.image.length > MAX_IMAGE_BASE64) throw new Error();
+    if (!body.image.startsWith('/9j/') || body.image.length < MIN_IMAGE_BASE64) throw new Error();
     image = body.image;
     prompt = promptWithHint(typeof body.hint === 'string' ? body.hint : undefined);
   } catch {
@@ -197,26 +211,89 @@ async function foodPhoto(request: Request, env: Env): Promise<Response> {
     .map((m) => m.trim())
     .filter(Boolean);
   const limits = dailyLimits(env);
+  const geminiKey = env.GEMINI_API_KEY?.trim();
+  const reasons: string[] = geminiKey ? [] : ['gemini-key-missing'];
+  const tries: Try[] = (geminiKey ? models : []).map((model) => async (signal) => {
+    const reserved = await reserveModel(env, token, model, limits);
+    const result =
+      reserved === true ? await tryGemini(geminiKey ?? '', model, image, prompt, signal) : reserved;
+    return typeof result === 'string' ? `${model}:${result}` : result;
+  });
+  const { AI: ai } = env;
+  if (ai)
+    for (const model of WORKERS_AI_MODELS)
+      tries.push(async () => {
+        const name = model.id.split('/').at(-1) ?? model.id;
+        const reserved = await reserveModel(env, token, model.id, limits);
+        if (reserved !== true) return `${name}:${reserved}`;
+        return (await tryWorkersAi(ai, model, image, prompt)) ?? `${name}:failed`;
+      });
   const started = Date.now();
-  const timeLeft = () => DEADLINE_MS - (Date.now() - started);
-  for (const model of env.GEMINI_API_KEY ? models : []) {
-    if (timeLeft() < 5_000) break;
-    if (!(await reserveModel(env, token, model, limits))) continue; // at its free limit
-    const result = await tryGemini(env.GEMINI_API_KEY ?? '', model, image, prompt, timeLeft());
-    if (result) return answer(result);
+  const result = await firstAnswer(tries, reasons);
+  if (result) {
+    // How long people wait, by model; nothing about the person or the photo.
+    console.log(`food photo: ${result.model} after ${Date.now() - started} ms`);
+    return answer(result);
   }
-  for (const model of env.AI ? WORKERS_AI_MODELS : []) {
-    if (timeLeft() < 5_000 || !env.AI) break;
-    if (!(await reserveModel(env, token, model.id, limits))) continue;
-    const result = await tryWorkersAi(env.AI, model, image, prompt);
-    if (result) return answer(result);
-  }
-  return json(503, { error: 'unavailable' });
+  return unavailable(reasons.join(', '));
+}
+
+/** One model: its answer, or a short reason why there is none. */
+type Try = (signal: AbortSignal) => Promise<AiFoodResult | string>;
+
+/** Runs the tries in order, overlapping after NEXT_AFTER_MS; the first answer wins. */
+function firstAnswer(tries: Try[], reasons: string[]): Promise<AiFoodResult | null> {
+  return new Promise((resolve) => {
+    const stop = new AbortController();
+    let next = 0;
+    let running = 0;
+    let done = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (result: AiFoodResult | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      clearTimeout(end);
+      resolve(result);
+      stop.abort();
+    };
+    const end = setTimeout(() => {
+      reasons.push('too-slow');
+      finish(null);
+    }, DEADLINE_MS);
+    const start = () => {
+      clearTimeout(timer);
+      if (done) return;
+      const run = tries[next++];
+      if (!run) {
+        if (running === 0) finish(null);
+        return;
+      }
+      running++;
+      void run(stop.signal)
+        .catch(() => 'failed')
+        .then((r) => {
+          running--;
+          if (done) return;
+          if (typeof r !== 'string') return finish(r);
+          reasons.push(r);
+          start();
+        });
+      timer = setTimeout(start, NEXT_AFTER_MS);
+    };
+    start();
+  });
+}
+
+function unavailable(reason: string): Response {
+  console.warn(`food photo unavailable: ${reason}`);
+  return json(503, { error: 'unavailable', reason });
 }
 
 type QuotaResult =
   | { kind: 'ok'; value: number }
-  | { kind: 'login' | 'limit' | 'rate' | 'site' | 'missing' | 'error' };
+  | { kind: 'login' | 'limit' | 'rate' | 'site' | 'missing' }
+  | { kind: 'error'; reason: string };
 
 /** Calls a quota function in Supabase as the signed-in user. */
 async function quotaCall(
@@ -238,10 +315,16 @@ async function quotaCall(
     if (err.message?.includes('rate limit')) return { kind: 'rate' };
     if (err.message?.includes('limit')) return { kind: 'limit' };
     if (err.message?.includes('not signed in')) return { kind: 'login' };
-    return { kind: 'error' };
+    // Raised by private.require_worker (*_worker_only_limits.sql).
+    if (err.message?.includes('worker only'))
+      return {
+        kind: 'error',
+        reason: env.AI_LIMIT_SECRET?.trim() ? 'limit-secret-wrong' : 'limit-secret-missing',
+      };
+    return { kind: 'error', reason: `db-${err.code ?? res.status}` };
   }
   const value = Number(await res.json());
-  return Number.isFinite(value) ? { kind: 'ok', value } : { kind: 'error' };
+  return Number.isFinite(value) ? { kind: 'ok', value } : { kind: 'error', reason: 'db-answer' };
 }
 
 function quotaError(r: QuotaResult): Response {
@@ -249,7 +332,7 @@ function quotaError(r: QuotaResult): Response {
   if (r.kind === 'limit') return json(429, { error: 'quota' });
   if (r.kind === 'rate') return json(429, { error: 'rate' });
   if (r.kind === 'site') return json(503, { error: 'site_limit' });
-  return json(503, { error: 'unavailable' });
+  return unavailable(r.kind === 'error' ? r.reason : r.kind);
 }
 
 async function tryGemini(
@@ -257,8 +340,8 @@ async function tryGemini(
   model: string,
   image: string,
   prompt: string,
-  budgetMs: number,
-): Promise<AiFoodResult | null> {
+  signal: AbortSignal,
+): Promise<AiFoodResult | string> {
   const thinking = GEMINI_THINKING[model];
   try {
     const res = await fetch(
@@ -280,22 +363,26 @@ async function tryGemini(
             ...(thinking && { thinkingConfig: { thinkingLevel: thinking } }),
           },
         }),
-        signal: AbortSignal.timeout(Math.min(35_000, budgetMs)),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
       },
     );
     if (!res.ok) {
-      console.warn(`gemini ${model} ${res.status}`);
-      return null; // 429 = free quota used up: fall through to the next model
+      // Google's own short code, e.g. API_KEY_INVALID; its message is left out.
+      const err = (await res.json().catch(() => ({}))) as {
+        error?: { status?: string; details?: { reason?: string }[] };
+      };
+      const code = err.error?.details?.find((d) => d.reason)?.reason ?? err.error?.status;
+      return code ? `${res.status}-${code}` : String(res.status); // 429 = free quota used up: fall through to the next model
     }
     const data = (await res.json()) as {
       candidates?: { content?: { parts?: { text?: string }[] } }[];
     };
     // With thinking on, the answer is the last text part (earlier parts may be thoughts).
     const text = data.candidates?.[0]?.content?.parts?.filter((p) => p.text).at(-1)?.text;
-    return text ? normalizeAiResult(JSON.parse(text), model) : null;
+    return (text && normalizeAiResult(JSON.parse(text), model)) || 'bad-answer';
   } catch (e) {
     console.warn(`gemini ${model} failed`, e);
-    return null;
+    return e instanceof Error && e.name === 'TimeoutError' ? 'timeout' : 'failed';
   }
 }
 

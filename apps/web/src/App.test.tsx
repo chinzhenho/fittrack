@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AppRoutes } from './App';
@@ -21,48 +21,50 @@ const tap = (name: string | RegExp) => fireEvent.click(screen.getByRole('button'
 const change = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
+const pick = (name: string | RegExp) => fireEvent.click(screen.getByRole('radio', { name }));
+/** The birth date in the calendar: a year, a month, then the day. */
+const born = (year: string, month: string, day: string) => {
+  expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
+  for (const name of [year, month, `${day} ${month} ${year}`])
+    fireEvent.click(screen.getByRole('button', { name }));
+};
+const agree = () => {
+  fireEvent.click(screen.getByLabelText("I'm 18 or older"));
+  fireEvent.click(screen.getByLabelText(/I agree that EatHealthee uses/));
+};
+
 beforeEach(() => replaceState(emptyState));
 afterEach(cleanup);
 
 describe('app flow', () => {
   it('sends new visitors to the welcome page with sign-up, log-in and guest options', async () => {
     renderAt('/today');
-    expect(
-      await screen.findByRole('heading', { name: /Snap your meal.*Know what you ate/ }),
-    ).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Start for free/ })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'EatHealthee' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Get started' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'I already have an account' })).toBeTruthy();
     expect(screen.getByRole('link', { name: /Try it without an account/ })).toBeTruthy();
   });
 
   it('validates the sign-up form before contacting the server', async () => {
-    // Stand-in for Cloudflare's human check; the test passes it by hand.
-    let pass: (token: string) => void = () => {};
-    window.turnstile = {
-      render: (_el, options) => {
-        pass = options.callback as (token: string) => void;
-        return 'widget';
-      },
-      remove: () => {},
-    };
+    // Stand-in for Cloudflare's human check, still waiting for its answer.
+    window.turnstile = { render: () => 'widget', remove: () => {} };
     renderAt('/signup');
     const submit = (await screen.findByRole('button', {
-      name: /Sign up and start/,
+      name: 'Sign up',
     })) as HTMLButtonElement;
     change('Email', 'not-an-email');
-    change('Create a password', 'short');
+    change('Password', 'short');
     expect(screen.getByText('Enter a valid email.')).toBeTruthy();
-    expect(screen.getByText('Use at least 8 characters.')).toBeTruthy();
+    expect(screen.getByText('At least 8 characters')).toBeTruthy();
     expect(submit.disabled).toBe(true);
     change('Email', 'a@example.com');
-    change('Create a password', 'longenough1');
-    change('Enter it again', 'different1');
+    change('Password', 'longenough1');
+    change('Confirm password', 'different1');
     expect(screen.getByText("The passwords don't match.")).toBeTruthy();
-    change('Enter it again', 'longenough1');
+    change('Confirm password', 'longenough1');
     expect(submit.disabled).toBe(true); // consent not given yet
-    fireEvent.click(screen.getByLabelText(/I agree to store my body/));
-    expect(submit.disabled).toBe(true); // human check not passed yet
-    act(() => pass('token'));
+    fireEvent.click(screen.getByLabelText(/I agree to the/));
+    // The human check runs by itself and never holds the button back.
     expect(submit.disabled).toBe(false);
     delete window.turnstile;
   });
@@ -71,26 +73,30 @@ describe('app flow', () => {
     renderAt('/onboarding');
     const button = screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText(/I'm 18 or older/));
-    fireEvent.click(screen.getByLabelText(/I agree that EatHealthee may use/));
+    agree();
     expect(button.disabled).toBe(false);
   });
 
   it('completes onboarding with spec case A and logs a food', async () => {
     renderAt('/onboarding');
-    fireEvent.click(screen.getByLabelText(/I'm 18 or older/));
-    fireEvent.click(screen.getByLabelText(/I agree that EatHealthee may use/));
+    agree();
     next();
-    tap(/Lose fat/);
-    tap('Male formula');
-    change('Date of birth', '1996-01-01');
+    pick('Lose fat');
+    next();
+    pick('Male');
+    next();
+    born('1996', 'Jan', '1');
+    next();
     change('Height (cm)', '175');
+    next();
     change('Weight (kg)', '75');
     next();
-    tap(/^Light/);
-    tap('None of these');
-    tap(/0.5% of body weight a week/);
+    pick(/^Lightly/);
+    next();
     tap('Skip'); // target weight
+    pick(/0.5% of body weight a week/);
+    next();
+    tap('None of these');
     expect(screen.getAllByText(/1,920/).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'Get started' }));
 
@@ -104,12 +110,12 @@ describe('app flow', () => {
       reason: 'initial',
     });
     expect(s.weights[0]?.weightKg).toBe(75);
-    expect(screen.getByText('Calories today')).toBeTruthy();
+    expect(screen.getByText(/left today/)).toBeTruthy();
 
     cleanup();
     renderAt('/diary/add?meal=lunch');
     // Manual entry from a nutrition label (tofu, per 100 g), then 150 g logged.
-    fireEvent.click(screen.getByRole('button', { name: '+ Enter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enter manually' }));
     change('Name', 'Firm tofu');
     change('Calories', '144');
     change('Protein', '17.3');
@@ -125,29 +131,65 @@ describe('app flow', () => {
     // The food now appears under Recently eaten and can be logged again in one tap.
     cleanup();
     renderAt('/diary/add?meal=dinner');
-    fireEvent.click(screen.getByRole('button', { name: /Firm tofu/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Firm tofu/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Add to Dinner' }));
     expect(getState().meals.filter((m) => m.name === 'Firm tofu')).toHaveLength(2);
   });
 
   it('shows the safety refusal for an underweight fat-loss goal', () => {
     renderAt('/onboarding');
-    fireEvent.click(screen.getByLabelText(/I'm 18 or older/));
-    fireEvent.click(screen.getByLabelText(/I agree that EatHealthee may use/));
+    agree();
     next();
-    tap(/Lose fat/);
-    tap('Female formula');
-    change('Date of birth', '2000-05-05');
+    pick('Lose fat');
+    next();
+    pick('Female');
+    next();
+    born('2000', 'May', '5');
+    next();
     change('Height (cm)', '169.6');
+    next();
     change('Weight (kg)', '51.5');
     next();
-    tap(/^Sedentary/);
-    tap('None of these');
-    tap(/0.5% of body weight a week/);
+    pick(/^Sedentary/);
+    next();
     tap('Skip');
+    pick(/0.5% of body weight a week/);
+    next();
+    tap('None of these');
     expect(screen.getByText('Fat loss is not recommended right now')).toBeTruthy();
     expect(
       (screen.getByRole('button', { name: 'Get started' }) as HTMLButtonElement).disabled,
     ).toBe(true);
+  });
+
+  it('asks for neither a target weight nor a pace when the weight should stay', () => {
+    renderAt('/onboarding');
+    agree();
+    next();
+    expect(screen.getByText('1 / 10')).toBeTruthy();
+    pick('Maintain weight');
+    expect(screen.getByText('1 / 8')).toBeTruthy();
+  });
+
+  it('does not let anyone under 18 go on', () => {
+    renderAt('/onboarding');
+    agree();
+    next();
+    pick('Maintain weight');
+    next();
+    pick('Prefer not to say');
+    next();
+    born('2015', 'Jan', '1');
+    expect(screen.getByText(/age must be 18 to 100/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('opens the privacy policy and the terms', () => {
+    renderAt('/legal/privacy');
+    expect(screen.getByRole('heading', { name: 'Privacy at a glance' })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/diet preferences/i);
+    cleanup();
+    renderAt('/legal/terms');
+    expect(screen.getByRole('heading', { name: /Not medical advice/ })).toBeTruthy();
   });
 });

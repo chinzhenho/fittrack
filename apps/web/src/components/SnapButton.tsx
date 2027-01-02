@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../data/auth';
 import { setPendingPhoto } from '../data/pendingPhoto';
 import type { MealType } from '../data/types';
@@ -26,12 +26,14 @@ export function SnapButton({
 }) {
   const signedIn = useAuth().status === 'signedIn';
   const navigate = useNavigate();
+  // Already adding food: the same page starts again instead of piling up behind itself.
+  const adding = useLocation().pathname === '/diary/add';
   const [open, setOpen] = useState(false);
   const to = `/diary/add?meal=${meal}${date ? `&date=${date}` : ''}`;
 
   if (!signedIn) {
     return (
-      <Link to={to} className={className} aria-label={label}>
+      <Link to={to} replace={adding} className={className} aria-label={label}>
         {children}
       </Link>
     );
@@ -53,12 +55,12 @@ export function SnapButton({
             onClose={() => setOpen(false)}
             onManual={(m) => {
               setOpen(false);
-              navigate(target(m));
+              navigate(target(m), { replace: adding });
             }}
             onPhoto={(file, m, note, source) => {
               setPendingPhoto(file, note, source);
               setOpen(false);
-              navigate(target(m));
+              navigate(target(m), { replace: adding });
             }}
           />,
           document.body,

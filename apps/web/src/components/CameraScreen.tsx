@@ -1,18 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MealType } from '../data/types';
+import { Glyph } from './Icons';
 import { MEAL_LABELS, MEAL_TYPES } from '../logic/nutrition';
 import type { PhotoSource } from '../data/pendingPhoto';
 import { t, tr } from '../lib/i18n';
 
-const MEAL_ICON: Record<MealType, string> = {
-  breakfast: '🌅',
-  lunch: '☀️',
-  dinner: '🌙',
-  snack: '🍵',
-};
-
 /** One-tap additions to the optional note. */
 export const NOTE_CHIPS = tr(['Less rice', 'No sugar', 'Ate half', 'Less oil', 'Extra egg']);
+
+const roundClass = 'press flex size-11 items-center justify-center rounded-full bg-black/35';
+const pillClass =
+  'press flex min-h-11 items-center gap-2 rounded-full bg-black/45 px-4 text-sm font-medium';
 
 type CamState = 'starting' | 'live' | 'unavailable';
 
@@ -24,11 +22,11 @@ export function addChip(note: string, chip: string): string {
 }
 
 /**
- * Full-screen in-app camera: live preview, shutter in the middle, album picker at
- * the bottom left and manual entry at the bottom right, with the meal and an optional
- * note ("what is this?") above. The note goes to the AI with the photo.
- * Falls back to the system camera / album picker when the live camera is not
- * available (no permission, no camera, or an old browser).
+ * Full-screen in-app camera: the picture fills the screen with a corner frame around the
+ * meal, the shutter in the middle, album on its left and the other camera on its right (light
+ * and flip only where the phone has them). Above: the meal, an optional note for the AI
+ * ("what is this?") and manual entry. Falls back to the system camera / album picker when the
+ * live camera is not available (no permission, no camera, or an old browser).
  */
 export function CameraScreen({
   meal: initialMeal,
@@ -47,6 +45,11 @@ export function CameraScreen({
   const [meal, setMeal] = useState<MealType>(initialMeal);
   const [note, setNote] = useState('');
   const [flash, setFlash] = useState(false);
+  const [noting, setNoting] = useState(false);
+  const [facing, setFacing] = useState<'environment' | 'user'>('environment');
+  const [canFlip, setCanFlip] = useState(false);
+  // The phone's lamp: null when this camera has none.
+  const [light, setLight] = useState<boolean | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,7 +61,7 @@ export function CameraScreen({
     media
       .getUserMedia({
         video: {
-          facingMode: { ideal: 'environment' },
+          facingMode: { ideal: facing },
           width: { ideal: 1920 },
           height: { ideal: 1440 },
         },
@@ -75,6 +78,16 @@ export function CameraScreen({
           void videoRef.current.play().catch(() => undefined);
         }
         setState('live');
+        const track = stream.getVideoTracks()[0];
+        const can = track?.getCapabilities?.() as { torch?: boolean } | undefined;
+        setLight(can?.torch ? false : null);
+        void media
+          .enumerateDevices?.()
+          .then(
+            (list) =>
+              !cancelled && setCanFlip(list.filter((d) => d.kind === 'videoinput').length > 1),
+          )
+          .catch(() => undefined);
       })
       .catch(() => {
         if (!cancelled) setState('unavailable');
@@ -84,7 +97,16 @@ export function CameraScreen({
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, []);
+  }, [facing]);
+
+  const toggleLight = () => {
+    const on = !light;
+    void streamRef.current
+      ?.getVideoTracks()[0]
+      ?.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] })
+      .then(() => setLight(on))
+      .catch(() => setLight(null));
+  };
 
   // Escape closes; the page behind must not scroll while the camera is open.
   useEffect(() => {
@@ -142,61 +164,66 @@ export function CameraScreen({
         playsInline
         muted
         autoPlay
-        className={`absolute inset-0 h-full w-full object-cover ${state === 'live' ? '' : 'hidden'}`}
+        className={`absolute inset-0 h-full w-full object-cover ${state === 'live' ? '' : 'hidden'} ${facing === 'user' ? '-scale-x-100' : ''}`}
       />
-      {flash && <div className="pointer-events-none absolute inset-0 animate-ping bg-white/60" />}
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/80" />
+      {flash && <div className="pointer-events-none absolute inset-0 bg-white/60" />}
 
       {/* Top bar */}
-      <div className="relative flex items-center justify-between px-4 pt-[calc(1rem+env(safe-area-inset-top))]">
+      <div className="relative flex items-center justify-between px-4 pt-[calc(0.5rem+env(safe-area-inset-top))]">
+        {state === 'live' && light !== null ? (
+          <button
+            type="button"
+            aria-label={t('Light')}
+            aria-pressed={light}
+            onClick={toggleLight}
+            className={`${roundClass} ${light ? '!bg-white !text-black' : ''}`}
+          >
+            <Glyph name="bolt" className="size-6" />
+          </button>
+        ) : (
+          <span className="size-11" />
+        )}
         <button
           type="button"
           aria-label={t('Close camera')}
           onClick={onClose}
-          className="flex size-10 items-center justify-center rounded-full border border-white/20 bg-black/40 text-lg backdrop-blur-md"
+          className={roundClass}
         >
-          ✕
+          <Glyph name="close" className="size-5" />
         </button>
-        <span className="flex items-center gap-1.5 rounded-full border border-emerald-400/50 bg-emerald-600/90 px-3 py-1 text-xs font-bold shadow-lg backdrop-blur-md">
-          <span className="size-2 animate-ping rounded-full bg-white" />
-          {t('AI food snap')}
-        </span>
-        <span className="size-10" />
       </div>
 
       {/* Viewfinder */}
-      <div className="relative flex flex-1 items-center justify-center px-8">
+      <div className="relative flex min-h-0 flex-1 items-center justify-center px-8">
         {state === 'live' ? (
-          <div className="relative aspect-square w-full max-w-xs">
-            {[
-              'top-0 left-0 border-t-4 border-l-4 rounded-tl-3xl',
-              'top-0 right-0 border-t-4 border-r-4 rounded-tr-3xl',
-              'bottom-0 left-0 border-b-4 border-l-4 rounded-bl-3xl',
-              'bottom-0 right-0 border-b-4 border-r-4 rounded-br-3xl',
-            ].map((c) => (
-              <span key={c} className={`absolute size-12 border-emerald-400 ${c}`} />
-            ))}
-            <span className="absolute inset-x-6 h-0.5 animate-scan rounded-full bg-emerald-400 shadow-[0_0_14px_3px_rgba(34,197,94,0.75)]" />
-            <p className="absolute -bottom-8 w-full text-center text-sm font-semibold text-white/90">
+          <>
+            <span aria-hidden="true" className="relative aspect-square max-h-full w-full max-w-sm">
+              {[
+                'top-0 left-0 border-t-3 border-l-3 rounded-tl-xl',
+                'top-0 right-0 border-t-3 border-r-3 rounded-tr-xl',
+                'bottom-0 left-0 border-b-3 border-l-3 rounded-bl-xl',
+                'right-0 bottom-0 border-r-3 border-b-3 rounded-br-xl',
+              ].map((c) => (
+                <span key={c} className={`absolute size-11 border-white ${c}`} />
+              ))}
+            </span>
+            <p className="absolute inset-x-6 bottom-1 text-center text-sm font-semibold [text-shadow:0_1px_3px_rgb(0_0_0/0.7)]">
               {t('Fit the whole meal in, with the plate if you can')}
             </p>
-          </div>
+          </>
         ) : state === 'starting' ? (
           <p className="text-sm text-white/80" role="status">
             {t('Opening the camera…')}
           </p>
         ) : (
           <div className="max-w-xs space-y-4 text-center">
-            <p className="text-4xl" aria-hidden="true">
-              📷
-            </p>
             <p className="text-sm leading-relaxed text-white/85">
               {t(
                 "Can't open the camera here (camera permission may be off). Use the button below to take a photo, or pick one from your album.",
               )}
             </p>
-            <label className="flex min-h-12 cursor-pointer items-center justify-center rounded-2xl bg-emerald-600 font-bold">
-              {t('📸 Use the phone camera')}
+            <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-white font-semibold text-black has-focus-visible:outline-2 has-focus-visible:outline-white">
+              {t('Use the phone camera')}
               {fileInput(true)}
             </label>
           </div>
@@ -204,31 +231,45 @@ export function CameraScreen({
       </div>
 
       {/* Bottom controls */}
-      <div className="relative space-y-3 px-5 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
-        <div className="mx-auto max-w-sm space-y-2">
-          <div className="flex items-center gap-2 rounded-2xl border border-white/25 bg-black/45 px-3 backdrop-blur-md focus-within:border-emerald-400">
-            <span aria-hidden="true">📝</span>
+      <div className="relative space-y-3 bg-linear-to-t from-black/80 via-black/55 to-transparent px-5 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex max-w-sm justify-center gap-2">
+          <button
+            type="button"
+            aria-expanded={noting}
+            onClick={() => setNoting((v) => !v)}
+            className={pillClass}
+          >
+            <Glyph name={note.trim() ? 'tick' : 'plus'} className="size-4" strokeWidth={2.2} />
+            {t('Note for the AI')}
+          </button>
+          <button type="button" onClick={() => onManual(meal)} className={pillClass}>
+            <Glyph name="pencil" className="size-4" />
+            {t('Manual')}
+          </button>
+        </div>
+        <div className={noting ? 'mx-auto max-w-sm space-y-2' : 'hidden'}>
+          <div className="flex items-center gap-2 rounded-[12px] bg-white/15 px-4 focus-within:ring-2 focus-within:ring-white">
             <input
               value={note}
               aria-label={t('What is it? (optional)')}
               maxLength={120}
               onChange={(e) => setNote(e.target.value)}
               placeholder={t('What is it? (optional) e.g. kopi O, half rice')}
-              className="min-h-11 w-full bg-transparent text-sm text-white placeholder:text-white/55 focus:outline-none"
+              className="min-h-12 w-full bg-transparent text-base text-white placeholder:text-white/70 focus:outline-none"
             />
             {note && (
               <button
                 type="button"
                 aria-label={t('Clear note')}
                 onClick={() => setNote('')}
-                className="shrink-0 text-white/70"
+                className="-mr-3 flex size-11 shrink-0 items-center justify-center text-white/80"
               >
-                ✕
+                <Glyph name="close" className="size-4" />
               </button>
             )}
           </div>
           <div
-            className="flex gap-1.5 overflow-x-auto pb-0.5"
+            className="flex gap-2 overflow-x-auto [scrollbar-width:none]"
             role="group"
             aria-label={t('Quick notes')}
           >
@@ -237,7 +278,7 @@ export function CameraScreen({
                 key={c}
                 type="button"
                 onClick={() => setNote((n) => addChip(n, c))}
-                className="shrink-0 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-semibold whitespace-nowrap"
+                className="min-h-11 shrink-0 rounded-full bg-white/15 px-4 text-sm whitespace-nowrap"
               >
                 + {c}
               </button>
@@ -255,21 +296,16 @@ export function CameraScreen({
               type="button"
               aria-pressed={meal === m}
               onClick={() => setMeal(m)}
-              className={`rounded-2xl border py-1.5 text-center text-xs font-bold transition ${meal === m ? 'border-emerald-400 bg-emerald-600 shadow-lg' : 'border-white/20 bg-white/10'}`}
+              className={`min-h-11 px-1 text-center text-[0.9375rem] font-semibold ${meal === m ? 'text-[#ffd60a]' : 'text-white'}`}
             >
-              <span aria-hidden="true" className="block text-base">
-                {MEAL_ICON[m]}
-              </span>
               {MEAL_LABELS[m]}
             </button>
           ))}
         </div>
-        <div className="mx-auto flex max-w-sm items-center justify-between">
-          <label className="flex w-16 cursor-pointer flex-col items-center gap-1 text-[0.75rem] font-semibold">
-            <span className="flex size-12 items-center justify-center rounded-2xl border-2 border-white/70 bg-white/15 text-xl backdrop-blur">
-              🖼️
-            </span>
-            {t('Album')}
+        <div className="mx-auto grid max-w-sm grid-cols-3 items-center">
+          <label className="press flex size-14 cursor-pointer items-center justify-center rounded-full has-focus-visible:outline-2 has-focus-visible:outline-white">
+            <Glyph name="image" className="size-8" />
+            <span className="sr-only">{t('Album')}</span>
             {fileInput(false)}
           </label>
           <button
@@ -277,20 +313,20 @@ export function CameraScreen({
             aria-label={t('Take photo')}
             disabled={state !== 'live'}
             onClick={shoot}
-            className="flex size-20 items-center justify-center rounded-full border-4 border-emerald-400 bg-white shadow-[0_0_24px_rgba(34,197,94,0.5)] transition active:scale-90 disabled:opacity-40"
+            className="flex size-20 items-center justify-center justify-self-center rounded-full border-4 border-white transition active:scale-95 disabled:opacity-40"
           >
-            <span className="size-14 rounded-full bg-white ring-2 ring-slate-300" />
+            <span className="size-16 rounded-full bg-white" />
           </button>
-          <button
-            type="button"
-            onClick={() => onManual(meal)}
-            className="flex w-16 flex-col items-center gap-1 text-[0.75rem] font-semibold"
-          >
-            <span className="flex size-12 items-center justify-center rounded-2xl border-2 border-white/70 bg-white/15 text-xl backdrop-blur">
-              ✍️
-            </span>
-            {t('Manual')}
-          </button>
+          {state === 'live' && canFlip && (
+            <button
+              type="button"
+              aria-label={t('Switch camera')}
+              onClick={() => setFacing((v) => (v === 'user' ? 'environment' : 'user'))}
+              className="press flex size-14 items-center justify-center justify-self-end rounded-full"
+            >
+              <Glyph name="flip" className="size-8" />
+            </button>
+          )}
         </div>
       </div>
     </div>

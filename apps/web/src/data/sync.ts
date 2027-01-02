@@ -1,12 +1,14 @@
+import { DEMO, leaveDemo } from './demo';
 import { useSyncExternalStore } from 'react';
 import { clearHealthRecords } from './actions';
 import { getAuth, onAuthChange } from './auth';
-import { clearThumbs } from './photoThumbs';
 import { decideSync, mergeStates } from './merge';
 import { getState, replaceState, subscribe } from './store';
 import { supabase } from './supabase';
 import { emptyState, type AppState } from './types';
 import { t } from '../lib/i18n';
+import { AI_CONSENT_KEY } from '../lib/aiConsent';
+import { REMINDERS_KEY } from '../lib/reminders';
 
 // Keeps the browser copy and the user's cloud row (public.user_state) in step.
 // Writes go to the browser first; the cloud is updated 1.5 s after the last change,
@@ -25,6 +27,22 @@ let info: SyncInfo = { status: 'off', ready: true };
 let userId: string | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let started = false;
+let retry: ReturnType<typeof setTimeout> | undefined;
+let wait = 0;
+
+/** After a failure: once more in 15 s, then 30 s, up to every 10 minutes. */
+function failed() {
+  setInfo({ status: navigator.onLine ? 'error' : 'offline', ready: true });
+  wait = Math.min(600_000, wait ? wait * 2 : 15_000);
+  clearTimeout(retry);
+  retry = setTimeout(() => void reconcile(), wait);
+}
+
+function saved() {
+  clearTimeout(retry);
+  wait = 0;
+  setInfo({ status: 'synced' });
+}
 const listeners = new Set<() => void>();
 
 function setInfo(patch: Partial<SyncInfo>) {
@@ -65,7 +83,7 @@ function isDirty(): boolean {
   const s = getState();
   if (!s.profile) return false;
   const meta = readMeta();
-  return !meta || meta.userId !== userId || s.updatedAt > meta.syncedAt;
+  return !meta || meta.userId !== userId || s.updatedAt !== meta.syncedAt;
 }
 
 async function pull(uid: string): Promise<AppState | null> {
@@ -78,20 +96,20 @@ async function pull(uid: string): Promise<AppState | null> {
   return data ? { ...emptyState, ...(data.state as AppState) } : null;
 }
 
+/** Only from reconcile(): saving without looking first could overwrite another device. */
 async function push(): Promise<void> {
   const uid = userId;
   const s = getState();
   if (!uid || !s.profile) return;
+  clearTimeout(timer);
   setInfo({ status: 'syncing' });
   const { error } = await supabase
     .from('user_state')
     .upsert({ user_id: uid, state: s, updated_at: s.updatedAt || new Date().toISOString() });
-  if (error) {
-    setInfo({ status: navigator.onLine ? 'error' : 'offline' });
-    return;
-  }
+  if (uid !== userId) return; // signed out meanwhile
+  if (error) return failed();
   writeMeta(s.updatedAt);
-  setInfo({ status: 'synced' });
+  saved();
 }
 
 async function reconcile(): Promise<void> {
@@ -102,16 +120,22 @@ async function reconcile(): Promise<void> {
   try {
     cloud = await pull(uid);
   } catch {
-    setInfo({ status: navigator.onLine ? 'error' : 'offline', ready: true });
+    if (uid === userId) failed();
     return;
   }
   if (uid !== userId) return; // signed out meanwhile
   const local = getState();
-  switch (decideSync(local, cloud, uid, isDirty())) {
+  const meta = readMeta();
+  const syncedAt = meta?.userId === uid ? meta.syncedAt : null;
+  switch (decideSync(local, cloud, uid, isDirty(), syncedAt)) {
     case 'use_cloud':
       replaceState({ ...cloud!, ownerId: uid });
       writeMeta(cloud!.updatedAt);
-      setInfo({ status: 'synced' });
+      saved();
+      break;
+    case 'clear':
+      clearBrowserCopy();
+      saved();
       break;
     case 'push_local':
       if (local.ownerId !== uid) replaceState({ ...local, ownerId: uid });
@@ -128,29 +152,36 @@ async function reconcile(): Promise<void> {
     case 'nothing':
       if (local.profile && local.ownerId !== uid) replaceState({ ...local, ownerId: uid });
       writeMeta(getState().updatedAt);
-      setInfo({ status: 'synced' });
+      saved();
       break;
   }
   setInfo({ ready: true });
+  // Something logged meanwhile. After a failure the timed retry takes over.
+  if (info.status === 'synced') schedulePush();
 }
 
 function schedulePush() {
   if (!userId || !info.ready || !isDirty()) return;
   clearTimeout(timer);
-  timer = setTimeout(() => void push(), 1500);
+  timer = setTimeout(() => void reconcile(), 1500);
 }
 
 /** Call once at startup. */
 export function startSync() {
-  if (started) return;
+  if (started || DEMO) return;
   started = true;
   onAuthChange(() => {
     const a = getAuth();
     const next = a.status === 'signedIn' ? a.user.id : null;
     if (next === userId) return;
     userId = next;
+    clearTimeout(retry);
+    wait = 0;
     if (next) {
       setInfo({ ready: false });
+      // Someone else's records are gone from the screen before this account opens.
+      const owner = getState().ownerId;
+      if (owner !== null && owner !== next) clearBrowserCopy();
       void reconcile();
     } else {
       setInfo({ status: 'off', ready: true });
@@ -158,26 +189,41 @@ export function startSync() {
   });
   subscribe(schedulePush);
   window.addEventListener('online', () => {
-    if (isDirty()) void push();
+    // Another device may have saved something meanwhile, so look before saving.
+    if (userId) void reconcile();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && userId && info.ready) void reconcile();
   });
 }
 
-/** Saves pending changes, signs out and clears this browser's copy. */
-export async function signOut(): Promise<void> {
+/**
+ * Saves pending changes, signs out and clears this browser's copy. When the changes cannot be
+ * saved, nothing happens and the reason is returned: signing out would lose them.
+ */
+export async function signOut(): Promise<string | null> {
+  if (DEMO) {
+    leaveDemo();
+    return null;
+  }
   clearTimeout(timer);
-  if (isDirty()) await push();
-  await supabase.auth.signOut();
+  if (isDirty()) await reconcile();
+  if (isDirty())
+    return t(
+      "Your latest logs aren't saved to your account yet. Connect to the internet, then log out.",
+    );
+  // Only here: the person's other devices stay logged in.
+  const { error } = await supabase.auth.signOut({ scope: 'local' });
+  if (error) return t('Something went wrong. Please try again later.');
   clearBrowserCopy();
+  return null;
 }
 
 function clearBrowserCopy() {
   replaceState(emptyState);
-  void clearThumbs();
   try {
-    localStorage.removeItem(META_KEY);
+    // Also what the next person on this device must decide for themselves.
+    for (const key of [META_KEY, REMINDERS_KEY, AI_CONSENT_KEY]) localStorage.removeItem(key);
   } catch {
     /* ignore */
   }
@@ -192,7 +238,6 @@ export async function deleteHealthRecords(): Promise<string | null> {
   const next: AppState = { ...clearHealthRecords(getState()), updatedAt: new Date().toISOString() };
   if (!userId) {
     replaceState(next);
-    void clearThumbs();
     return null;
   }
   clearTimeout(timer);
@@ -203,7 +248,6 @@ export async function deleteHealthRecords(): Promise<string | null> {
     return t('Delete failed. Check your connection and try again. Your records were not deleted.');
   writeMeta(next.updatedAt);
   replaceState(next);
-  void clearThumbs();
   setInfo({ status: 'synced' });
   return null;
 }
@@ -213,6 +257,10 @@ export async function deleteHealthRecords(): Promise<string | null> {
  * supabase/migrations/20261014000000_delete_account.sql), then clears this browser.
  */
 export async function deleteAccount(): Promise<string | null> {
+  if (DEMO) {
+    leaveDemo();
+    return null;
+  }
   if (!userId) return t('Not logged in.');
   clearTimeout(timer);
   const { error } = await supabase.rpc('delete_my_account');

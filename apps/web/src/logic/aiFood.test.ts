@@ -18,7 +18,10 @@ describe('AI answer validation', () => {
       {
         is_food: true,
         confidence: 'high',
-        items: [item({}), item({ name_zh: 'Nasi lemak', match_id: 'sg-F05100089', grams: 335 })],
+        items: [
+          item({}),
+          item({ name_zh: 'Nasi lemak', name_cn: '椰浆饭', match_id: 'sg-F05100089', grams: 335 }),
+        ],
       },
       'gemini-test',
     );
@@ -80,5 +83,24 @@ describe('user note in the prompt', () => {
     const p = promptWithHint('半碗饭\n没有咖喱' + 'x'.repeat(200));
     expect(p).toContain('"""半碗饭 没有咖喱');
     expect(p.length - AI_PROMPT.length).toBeLessThan(400);
+  });
+
+  it('keeps a unit only with a count that makes sense', () => {
+    const unitOf = (unit: unknown, count: unknown) => {
+      const r = normalizeAiResult(
+        { is_food: true, confidence: 'high', items: [item({ unit, count })] },
+        'm',
+      );
+      return [r?.items[0]?.unit, r?.items[0]?.count];
+    };
+    expect(unitOf('stick', 6.2)).toEqual(['stick', 6]);
+    expect(unitOf('bowl', 1.4)).toEqual(['bowl', 1.5]);
+    for (const [u, c] of [
+      ['bucket', 1],
+      ['piece', 0],
+      ['piece', 40],
+      ['bowl', 'two'],
+    ])
+      expect(unitOf(u, c)).toEqual([undefined, undefined]);
   });
 });

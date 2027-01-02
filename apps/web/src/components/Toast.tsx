@@ -27,10 +27,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-4 lg:bottom-6"
+        className="pointer-events-none fixed inset-x-0 bottom-34 z-50 flex justify-center px-4 lg:bottom-6"
       >
         {toast && (
-          <div className="pointer-events-auto flex items-center gap-4 rounded-xl bg-navy px-4 py-3 text-sm text-white shadow-lg dark:bg-slate-700">
+          <div
+            key={toast.text}
+            className="animate-pop shadow-[0_8px_28px_rgb(0_0_0/0.22)] pointer-events-auto flex items-center gap-4 rounded-full bg-navy px-5 py-2.5 text-sm text-white dark:bg-slate-700"
+          >
             <span>{toast.text}</span>
             {toast.actionLabel && (
               <button

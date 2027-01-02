@@ -22,7 +22,7 @@ export function applyTheme(theme: Theme = getTheme()) {
   document.documentElement.classList.toggle('dark', dark);
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', dark ? '#0f172a' : '#f3f6f4');
+    ?.setAttribute('content', dark ? '#121212' : '#f5f6f4');
 }
 
 export function setTheme(theme: Theme) {

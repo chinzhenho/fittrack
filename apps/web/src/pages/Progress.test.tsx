@@ -1,9 +1,10 @@
+import { addDays } from '@fittrack/engine';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ToastProvider } from '../components/Toast';
 import { replaceState } from '../data/store';
-import { emptyState, type Profile } from '../data/types';
+import { emptyState, type Profile, type TargetVersion } from '../data/types';
 import { localToday } from '../lib/dates';
 import { Progress } from './Progress';
 
@@ -39,15 +40,18 @@ function renderProgress(p: Profile = profile, extra = {}) {
 
 afterEach(cleanup);
 
+/** The figure under a label. */
+const stat = (label: string) => screen.getByText(label).nextElementSibling?.textContent;
+
 describe('My progress', () => {
   it('scenario A: a new user sees empty states, not made-up numbers', () => {
     renderProgress();
     expect(screen.getByRole('heading', { name: 'Progress' })).toBeTruthy();
-    expect(screen.getByText(/You logged food on/).textContent).toMatch(/0 of \d+ days?/);
-    expect(screen.getByText('Weigh in twice in a week to see it')).toBeTruthy();
-    expect(screen.getByText('Log your first weight to start seeing changes.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '+ Log weight' })).toBeTruthy();
-    expect(screen.queryByText(/kcal/)).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Weight progress' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Log weight' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Calorie trends' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: '0 of 3 days' })).toBeTruthy();
+    expect(screen.queryByText('kcal')).toBeNull();
   });
 
   it('scenario D: weight wording follows a gain goal', () => {
@@ -73,20 +77,76 @@ describe('My progress', () => {
         },
       ],
     });
-    expect(screen.getByText('Gained 1.5 kg')).toBeTruthy();
     expect(screen.getByText(/3.5 kg to go/)).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Way to the goal weight' })).toHaveProperty(
+      'ariaValueNow',
+      '30',
+    );
+    expect(stat('BMI')).toBe('20.1');
+  });
+
+  it('uses the Asian cut-offs for BMI', () => {
+    // 60 kg at 160 cm: BMI 23.4, which is overweight from 23 up.
+    renderProgress(profile, {
+      weights: [{ id: 'a', date: localToday(), measuredAt: 'x', weightKg: 60 }],
+    });
+    expect(stat('BMI')).toBe('23.4');
+  });
+
+  it('compares the average with the target and shows a tapped bar', () => {
+    const today = localToday();
+    const meals = [1, 2, 3].map((ago) => ({
+      id: String(ago),
+      date: addDays(today, -ago),
+      meal: 'lunch' as const,
+      foodId: 'x',
+      name: 'x',
+      grams: 100,
+      nutrients: { kcal: 2000, proteinG: 80, carbsG: 270, fatG: 60 },
+      sourceRef: '',
+      createdAt: '',
+    }));
+    const target = { caloriesKcal: 1900, proteinG: 70, carbsG: 260, fatG: 55 } as TargetVersion;
+    renderProgress(profile, { meals, targets: [{ ...target, effectiveFrom: '2026-01-01', createdAt: '1' }] }); // prettier-ignore
+    fireEvent.click(screen.getByRole('radio', { name: '30 days' }));
+    expect(screen.getByText('Daily average · 100 kcal above target')).toBeTruthy();
+    expect(screen.getByText('80')).toBeTruthy(); // protein, next to its target
+    fireEvent.click(screen.getByRole('button', { name: 'Yesterday: 2,000 kcal' }));
+    expect(screen.getByText('Yesterday · 100 kcal above target')).toBeTruthy();
+  });
+
+  it('shows the week from Monday to Sunday, and bars from the first day on', () => {
+    const today = localToday();
+    const meals = [
+      {
+        id: 'a',
+        date: today,
+        meal: 'lunch' as const,
+        foodId: 'x',
+        name: 'x',
+        grams: 100,
+        nutrients: { kcal: 700, proteinG: 30, carbsG: 90, fatG: 20 },
+        sourceRef: '',
+        createdAt: '',
+      },
+    ];
+    renderProgress(profile, { meals });
+    expect(screen.getByText('Mon').parentElement?.textContent).toBe('MonTueWedThuFriSatSun');
+    expect(screen.getByText('Log food on 2 more days to see your average')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Today: 700 kcal' }));
+    expect(screen.getByText('700')).toBeTruthy();
   });
 
   it('scenario G: hidden numbers keep the week but drop weight and calories', () => {
     renderProgress({ ...profile, hideNumbers: true });
     expect(screen.getByRole('heading', { name: 'This week' })).toBeTruthy();
     expect(screen.queryByText('Average calories a day')).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Your weight' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Weight progress' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Weight log' })).toBeNull();
   });
 
   it('steps back through earlier weeks with the arrows', () => {
-    renderProgress();
+    renderProgress({ ...profile, hideNumbers: true });
     expect(screen.getByRole('heading', { name: 'This week' })).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Next week' }) as HTMLButtonElement).disabled).toBe(
       true,

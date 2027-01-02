@@ -4,7 +4,7 @@ export interface PendingPhoto {
   file: File;
   /** Optional note typed before taking the photo, e.g. "kopi O, no sugar". */
   note: string;
-  /** Album photos without a note get a chance to say what the food is first. */
+  /** Where Cancel leads: back to the camera, or to the page. */
   source: PhotoSource;
 }
 

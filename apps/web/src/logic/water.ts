@@ -1,3 +1,5 @@
+import type { Profile } from '../data/types';
+import { fmt1 } from '../lib/format';
 import { tr } from '../lib/i18n';
 
 // Daily drinking guide by body weight, the common practical rule of roughly
@@ -19,3 +21,14 @@ export function waterRangeMl(weightKg: number, activity: WaterActivity): [number
   const f = WATER_ACTIVITY[activity].mlPerKg;
   return [Math.round(weightKg * f), Math.round(weightKg * (f + 5))];
 }
+
+/** What to drink a day in ml, from and to: the person's own goal, else the guide. */
+export function waterGoalMl(profile: Profile, weightKg: number): [number, number] | null {
+  if (profile.screening.kidneyDisease) return null; // the doctor decides
+  if (profile.waterMl !== undefined) return [profile.waterMl, profile.waterMl];
+  return weightKg > 0 ? waterRangeMl(weightKg, profile.waterActivity ?? 'normal') : null;
+}
+
+/** "2.1–2.4" litres, or one number when both ends are the same. */
+export const litres = (range: [number, number]) =>
+  [...new Set(range.map((ml) => fmt1(ml / 1000)))].join('–');

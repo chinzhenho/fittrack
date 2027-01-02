@@ -68,7 +68,7 @@ describe('report', () => {
     expect(screen.getByText('鸡饭')).toBeTruthy();
     // Last 30 days by default: not the meal from 60 days ago.
     expect(screen.queryByText('Old soup')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Everything' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Everything' }));
     expect(screen.getByText('Old soup')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save as PDF' }));
     expect(print).toHaveBeenCalledTimes(1);

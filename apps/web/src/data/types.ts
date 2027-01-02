@@ -1,3 +1,4 @@
+import type { Face } from '../lib/face';
 import type { ActivityLevel, FormulaSex, Goal } from '@fittrack/engine';
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 export type DietTag = 'halal' | 'vegetarian' | 'no_beef' | 'no_pork';
@@ -15,6 +16,8 @@ export interface Nutrients {
 export interface Food {
   id: string;
   name: string;
+  /** Chinese name from the AI; shipped foods have theirs in lib/foodNames.ts. */
+  nameZh?: string;
   nameEn: string;
   aliases: string[];
   per100g: Nutrients;
@@ -36,8 +39,12 @@ export interface Profile {
   avatar?: string;
   /** Optional profile photo: a small square JPEG data URL (see components/Avatar). */
   avatarPhoto?: string;
+  /** The choices behind a drawn avatar; its picture is in avatarPhoto. */
+  avatarFace?: Face;
   /** Activity level for the drinking guide; 'normal' when not set. */
   waterActivity?: 'low' | 'normal' | 'high';
+  /** Drinking goal in ml the person typed in; the guide by body weight when not set. */
+  waterMl?: number;
   formulaSex: FormulaSex;
   birthDate: string;
   heightCm: number;
@@ -75,6 +82,8 @@ export interface TargetVersion {
   carbsG: number;
   fatG: number;
   clamps: string[];
+  /** The person typed these numbers in instead of using the worked-out ones. */
+  manual?: boolean;
 }
 
 /** A logged food with its nutrition snapshot (spec 8.1: history never changes). */
@@ -82,10 +91,11 @@ export interface MealItem {
   id: string;
   date: string;
   meal: MealType;
-  /** Optional name the user gave this entry, e.g. tea time or supper (used with Other). */
+  /** Optional name the user gave this entry, e.g. tea time or supper (used with Snacks). */
   label?: string;
   foodId: string;
   name: string;
+  nameZh?: string;
   grams: number;
   nutrients: Nutrients;
   sourceRef: string;
@@ -116,11 +126,18 @@ export interface AppState {
   /** Days the user said were not fully logged; left out of target checks. */
   partialDays: string[];
   /** Insight keys ("insightId:weekMonday") the user chose to hide. */
+  /** No longer used by the pages; kept because stored records hold it. */
   dismissedInsights: string[];
   /** Dates on which the user chose to keep the current target over a suggestion. */
   adaptiveKeptOn: string[];
   /** Months ("YYYY-MM") whose monthly challenge the user joined. */
+  /** No longer used by the pages; kept because stored records hold it. */
   monthlyJoined: string[];
+  /**
+   * Ids of deleted meals and weigh-ins with the time in ms, so another device that still has
+   * them does not bring them back. Negative: brought back with Undo at that time.
+   */
+  removed?: Record<string, number>;
 }
 
 export const emptyState: AppState = {
