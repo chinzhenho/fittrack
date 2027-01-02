@@ -160,6 +160,35 @@ async function reconcile(): Promise<void> {
   if (info.status === 'synced') schedulePush();
 }
 
+/** How often an open page looks for changes made on another device. */
+const LOOK_EVERY_MS = 5_000;
+let looking = false;
+
+/**
+ * Asks only for the time of the cloud copy, a few bytes, and fetches the copy when another
+ * device changed it. Hidden pages do not ask; they look once when they are opened again.
+ */
+async function lookForChanges(): Promise<void> {
+  const uid = userId;
+  // After a failure the timed retry looks again, and a save under way looks by itself.
+  if (!uid || looking || info.status !== 'synced' || document.visibilityState !== 'visible') return;
+  looking = true;
+  try {
+    const { data } = await supabase
+      .from('user_state')
+      .select('at:state->>updatedAt')
+      .eq('user_id', uid)
+      .maybeSingle();
+    const at = (data as { at?: string | null } | null)?.at;
+    if (at && uid === userId && info.status === 'synced' && at !== readMeta()?.syncedAt)
+      await reconcile();
+  } catch {
+    /* the next look tries again */
+  } finally {
+    looking = false;
+  }
+}
+
 function schedulePush() {
   if (!userId || !info.ready || !isDirty()) return;
   clearTimeout(timer);
@@ -192,6 +221,7 @@ export function startSync() {
     // Another device may have saved something meanwhile, so look before saving.
     if (userId) void reconcile();
   });
+  setInterval(() => void lookForChanges(), LOOK_EVERY_MS);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && userId && info.ready) void reconcile();
   });
