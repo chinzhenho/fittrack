@@ -776,20 +776,20 @@ export const ZH: Record<string, string> = {
     '选填。只用来显示进度，不会改变你每日的热量',
 
   'Check your logs': '检查你的记录',
-  '{day}: did you eat less than usual?': '{day}：你吃得比平常少吗？',
-  'You logged much less than usual that day.': '那天的记录比平常少很多。',
-  'You logged {kcal} kcal, much less than usual.': '那天记录了 {kcal} kcal，比平常少很多。',
-  'If some food is missing, we leave the day out so your target stays right.':
-    '如果有食物漏记，那天就不会计算在内，这样目标才准确。',
+  '{day}: is everything logged?': '{day}的记录完整吗？',
+  'Much less than usual was logged.': '记录比平常少很多。',
+  'Only {kcal} kcal logged, much less than usual.': '只记录了 {kcal} kcal，比平常少很多。',
+  'Days with missing food are not used to work out your target.':
+    '有漏记的日子不会用来计算你的目标。',
   'Got it. That day is left out of target checks.': '好的，检查目标时不会算入那天。',
   'Got it. That day counts as fully logged.': '好的，那天算作完整记录。',
-  'I forgot some food': '我漏记了一些',
-  'I ate less': '我确实吃得少',
+  'Not all': '有漏记',
+  'All logged': '都记了',
   'Trend weight is an exponentially weighted moving average of your daily weigh-ins (α = 0.1). With enough data (at least 80% of days fully logged and at least 10 weigh-ins in 3 weeks), we estimate what you really burn from your average intake and trend change, and suggest a change of at most ±150 kcal at a time. You decide whether to accept it.':
     '趋势体重是你每日称重的指数加权移动平均（α = 0.1）。数据足够时（3 周内至少 80% 的日子完整记录，并至少称重 10 次），我们会根据你的平均摄取量和趋势变化，估算你真正的消耗，每次最多建议调整 ±150 kcal。要不要接受由你决定。',
   'What is a "complete day"? Do I need to do anything?': '什么是「完整记录日」？我需要做什么吗？',
-  'No. Once a day is over, it counts as complete if you logged food that day. If a day has much less than you usually eat (under half), the app asks whether you ate less or forgot some food. Days with forgotten food are left out of target checks, so half-logged days do not pull your target down.':
-    '不需要。一天过去后，只要那天有饮食记录，就会自动算作完整记录日。如果某天记录的比你平常吃的少很多（不到一半），应用会问你是真的吃少了，还是漏记了一些食物。漏记的日子不会用来检查目标，所以只记了一半的日子不会把你的目标拉低。',
+  'No. Once a day is over, it counts as complete if you logged food that day. If a day has much less than you usually eat (under half), the app asks whether everything was logged. Days with forgotten food are left out of target checks, so half-logged days do not pull your target down.':
+    '不需要。一天过去后，只要那天有饮食记录，就会自动算作完整记录日。如果某天记录的比你平常吃的少很多（不到一半），应用会问你那天的记录是否完整。漏记的日子不会用来检查目标，所以只记了一半的日子不会把你的目标拉低。',
   '✓ = a fully logged day. Averages only count days with food logged. Calories and nutrients are estimates and not medical advice.':
     '✓ = 完整记录的日子。平均值只计算有记录饮食的日子。热量和营养数据都是估算值，不是医疗意见。',
   '{n} days in a row': '连续 {n} 天',

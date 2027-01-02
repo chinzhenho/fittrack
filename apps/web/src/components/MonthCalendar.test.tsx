@@ -17,8 +17,7 @@ it('jumps to a year and a month from the title, and back to today', () => {
   );
   fireEvent.click(button(/^January 2027/));
   expect(button('Feb').disabled).toBe(true);
-  fireEvent.click(button('2019')); // the first year with a record
-  expect(screen.queryByRole('button', { name: '2018' })).toBeNull();
+  fireEvent.click(button('2019'));
   fireEvent.click(button('Oct, logged'));
   fireEvent.click(button('20 Oct, logged'));
   expect(onPick).toHaveBeenLastCalledWith('2019-10-20');
@@ -33,4 +32,26 @@ it('never opens a month that has not come yet', () => {
   fireEvent.click(button(/^October 2026/));
   fireEvent.click(button('2027'));
   expect(button(/^January 2027/)).toBeTruthy();
+});
+
+it('offers ten years back, and more when a record is older', () => {
+  const { unmount } = render(
+    <MonthCalendar value="2027-01-02" max="2027-01-02" onPick={() => {}} />,
+  );
+  fireEvent.click(button(/^January 2027/));
+  expect(button('2017')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '2016' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '2028' })).toBeNull();
+  expect(button('Earlier years')).toBeTruthy();
+  unmount();
+  render(
+    <MonthCalendar
+      value="2027-01-02"
+      max="2027-01-02"
+      logged={new Set(['2014-05-01'])}
+      onPick={() => {}}
+    />,
+  );
+  fireEvent.click(button(/^January 2027/));
+  expect(button('2014')).toBeTruthy();
 });

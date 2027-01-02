@@ -32,14 +32,14 @@ export function DayCheck({
         return (
           <Card key={d}>
             <p className="text-[1.0625rem] leading-snug font-semibold">
-              {t('{day}: did you eat less than usual?', { day: formatDay(d, today) })}
+              {t('{day}: is everything logged?', { day: formatDay(d, today) })}
             </p>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
               {hide
-                ? t('You logged much less than usual that day.')
-                : t('You logged {kcal} kcal, much less than usual.', { kcal: fmtInt(kcal) })}
+                ? t('Much less than usual was logged.')
+                : t('Only {kcal} kcal logged, much less than usual.', { kcal: fmtInt(kcal) })}
               {gap()}
-              {t('If some food is missing, we leave the day out so your target stays right.')}
+              {t('Days with missing food are not used to work out your target.')}
             </p>
             <div className="mt-4 flex max-w-lg gap-2">
               <Button
@@ -50,7 +50,7 @@ export function DayCheck({
                   toast({ text: t('Got it. That day is left out of target checks.') });
                 }}
               >
-                {t('I forgot some food')}
+                {t('Not all')}
               </Button>
               <Button
                 className="flex-1"
@@ -59,7 +59,7 @@ export function DayCheck({
                   toast({ text: t('Got it. That day counts as fully logged.') });
                 }}
               >
-                {t('I ate less')}
+                {t('All logged')}
               </Button>
             </div>
           </Card>

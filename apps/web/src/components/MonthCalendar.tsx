@@ -78,9 +78,13 @@ export function MonthCalendar({
   const shortTitle =
     getLang() === 'zh' ? title : `${monthNames()[Number(first.slice(5, 7)) - 1]} ${year}`;
   const months = new Set([...(logged ?? []), ...complete].map((d) => d.slice(0, 7)));
-  // The diary's years: back to the first record, and at least five to choose from.
+  // The diary's years: ten back, or to the first record when that is longer ago.
   const newest = Number(max.slice(0, 4));
-  const earliest = Math.min(newest - 4, ...[...months].map((m) => Number(m.slice(0, 4))));
+  const earliest = Math.min(
+    newest - 10,
+    Number(year),
+    ...[...months].map((m) => Number(m.slice(0, 4))),
+  );
   const away = value !== max || first !== monthStart(max);
   const arrow =
     'press size-11 items-center justify-center rounded-full text-emerald-strong hover:bg-slate-100 disabled:opacity-30 dark:text-emerald dark:hover:bg-white/8';
@@ -323,7 +327,7 @@ function Years({
   );
 }
 
-/** One line of years: a finger slides it, and with a mouse arrows appear when they do not all fit. */
+/** One line of years: a finger slides it, and the arrows at its ends move it by a few years. */
 function YearRow({
   from,
   to,
@@ -345,8 +349,7 @@ function YearRow({
       after: el.scrollLeft + el.clientWidth < el.scrollWidth - 1,
     });
   };
-  const tooMany = more.before || more.after;
-  // Opens with the chosen year in sight; again once the arrows have taken their room.
+  // Opens with the chosen year in sight.
   useEffect(() => {
     const el = row.current;
     const chosen = el?.querySelector<HTMLElement>('[aria-pressed="true"]');
@@ -354,21 +357,20 @@ function YearRow({
     look();
     window.addEventListener('resize', look);
     return () => window.removeEventListener('resize', look);
-  }, [tooMany]);
-  const arrow = (name: 'chevronLeft' | 'chevronRight', way: -1 | 1, on: boolean) =>
-    tooMany && (
-      <button
-        type="button"
-        aria-label={t(way < 0 ? 'Earlier years' : 'Later years')}
-        disabled={!on}
-        onClick={() =>
-          row.current?.scrollBy({ left: way * row.current.clientWidth * 0.8, behavior: 'smooth' })
-        }
-        className="press hidden h-11 w-8 shrink-0 items-center justify-center rounded-xl text-emerald-strong hover:bg-slate-100 disabled:opacity-30 pointer-fine:flex dark:text-emerald dark:hover:bg-white/8"
-      >
-        <Glyph name={name} className="size-5" />
-      </button>
-    );
+  }, []);
+  const arrow = (name: 'chevronLeft' | 'chevronRight', way: -1 | 1, on: boolean) => (
+    <button
+      type="button"
+      aria-label={t(way < 0 ? 'Earlier years' : 'Later years')}
+      disabled={!on}
+      onClick={() =>
+        row.current?.scrollBy({ left: way * row.current.clientWidth * 0.8, behavior: 'smooth' })
+      }
+      className="press flex h-11 w-9 shrink-0 items-center justify-center rounded-xl text-emerald-strong hover:bg-slate-100 disabled:opacity-30 dark:text-emerald dark:hover:bg-white/8"
+    >
+      <Glyph name={name} className="size-5" />
+    </button>
+  );
   return (
     <div className="mb-2 flex items-center border-b border-slate-200 pb-2 dark:border-white/10">
       {arrow('chevronLeft', -1, more.before)}

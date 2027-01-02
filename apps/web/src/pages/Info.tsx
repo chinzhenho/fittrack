@@ -218,7 +218,7 @@ function faq(): { group: 'food' | 'targets' | 'account'; q: string; a: ReactNode
       group: 'food',
       q: t('What is a "complete day"? Do I need to do anything?'),
       a: t(
-        'No. Once a day is over, it counts as complete if you logged food that day. If a day has much less than you usually eat (under half), the app asks whether you ate less or forgot some food. Days with forgotten food are left out of target checks, so half-logged days do not pull your target down.',
+        'No. Once a day is over, it counts as complete if you logged food that day. If a day has much less than you usually eat (under half), the app asks whether everything was logged. Days with forgotten food are left out of target checks, so half-logged days do not pull your target down.',
       ),
     },
     {
