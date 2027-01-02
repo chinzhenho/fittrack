@@ -32,8 +32,30 @@ export function getLang(): Lang {
   return current;
 }
 
+/** A language tapped before logging in. Kept for this tab, also over the way to Google and back. */
+const CHOSEN = 'eathealthee:lang-chosen';
+
+export function chosenLang(): Lang | null {
+  try {
+    const v = sessionStorage.getItem(CHOSEN);
+    return v === 'en' || v === 'zh' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberChoice(lang: Lang | null) {
+  try {
+    if (lang) sessionStorage.setItem(CHOSEN, lang);
+    else sessionStorage.removeItem(CHOSEN);
+  } catch {
+    // storage blocked: the account's language is used after logging in
+  }
+}
+
 export function setLang(lang: Lang) {
   current = lang;
+  rememberChoice(null);
   try {
     localStorage.setItem(KEY, lang);
   } catch {

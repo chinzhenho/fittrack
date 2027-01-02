@@ -19,7 +19,7 @@ import { Logo } from '../components/Logo';
 import { authErrorMessage, googleEnabled, useAuth } from '../data/auth';
 import { supabase } from '../data/supabase';
 import { useHumanCheck } from '../components/Turnstile';
-import { setLang, t, useLang, type Lang } from '../lib/i18n';
+import { rememberChoice, setLang, t, useLang, type Lang } from '../lib/i18n';
 import { useFinish, useGoBack } from '../lib/nav';
 import { useToast } from '../components/Toast';
 
@@ -103,6 +103,7 @@ function useTyped<T>(name: string, initial: T) {
 function switchLang(lang: Lang) {
   handedOver = new Map(typed);
   setLang(lang);
+  rememberChoice(lang); // stays after logging in, also when the account had the other one
   setTimeout(() => (handedOver = null));
 }
 
@@ -796,10 +797,29 @@ export function ChangePassword() {
   );
 }
 
+/** No words to see: the account's language is only known once its data is here. */
 export function Loading() {
   return (
     <div className="flex min-h-dvh items-center justify-center" role="status">
-      <p className="text-sm text-slate-600 dark:text-slate-300">{t('Loading your data…')}</p>
+      <svg
+        viewBox="0 0 48 48"
+        aria-hidden="true"
+        className="size-10 animate-spin [animation-duration:1s]"
+        fill="none"
+        strokeWidth="4"
+      >
+        <circle cx="24" cy="24" r="20" className="stroke-mint" />
+        <circle
+          cx="24"
+          cy="24"
+          r="20"
+          strokeLinecap="round"
+          pathLength={100}
+          strokeDasharray="28 100"
+          className="stroke-emerald-500"
+        />
+      </svg>
+      <span className="sr-only">{t('Loading your data…')}</span>
     </div>
   );
 }

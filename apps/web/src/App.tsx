@@ -10,9 +10,10 @@ import {
 import { AppShell } from './components/AppShell';
 import { ToastProvider } from './components/Toast';
 import { useAuth } from './data/auth';
-import { useAppState } from './data/store';
+import { setLanguage } from './data/actions';
+import { update, useAppState } from './data/store';
 import { useSync } from './data/sync';
-import { getLang, setLang, useLang } from './lib/i18n';
+import { chosenLang, getLang, rememberChoice, setLang, useLang } from './lib/i18n';
 import { usePageMotion } from './lib/motion';
 import { useRememberPages } from './lib/nav';
 import { AddFood } from './pages/AddFood';
@@ -144,10 +145,17 @@ export function AppRoutes() {
 export function App() {
   // Switching language redraws every page in the new language.
   const lang = useLang();
-  const saved = useAppState().profile?.language;
+  const { profile, ownerId } = useAppState();
+  const saved = profile?.language;
   useEffect(() => {
-    if (saved && saved !== getLang()) setLang(saved);
-  }, [saved]);
+    if (!saved) return;
+    // A language tapped on the way in wins and is saved with the account; otherwise the account's.
+    const chosen = chosenLang();
+    if (chosen) {
+      if (chosen !== saved) update((s) => setLanguage(s, chosen));
+      if (ownerId) rememberChoice(null);
+    } else if (saved !== getLang()) setLang(saved);
+  }, [saved, ownerId, lang]);
   return (
     <BrowserRouter>
       <ScrollToTop />
